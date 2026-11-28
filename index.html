@@ -3829,6 +3829,24 @@ window.addEventListener('pageshow', () => {
   acquireWakeLock();
 });
 
+let _deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  _deferredInstallPrompt = e;
+});
+window.installHeroPWA = async function() {
+  if (_deferredInstallPrompt) {
+    _deferredInstallPrompt.prompt();
+    try {
+      const res = await _deferredInstallPrompt.userChoice;
+      if (res && res.outcome === 'accepted') showToast('HERO GYM instalado!', 'success');
+    } catch (err) {}
+    _deferredInstallPrompt = null;
+  } else {
+    showToast('No Android Chrome: menu ⋮ → Instalar aplicativo. No iPhone Safari: Compartilhar → Adicionar à Tela de Início.', 'info');
+  }
+};
+
 function updateExecutionTimerBanner() {
   const box = document.getElementById('rest-timer-banner');
   const txt = document.getElementById('rest-timer-value');
@@ -5102,6 +5120,16 @@ function renderProfileScreen() {
         <div class="flex flex-wrap gap-1.5">
           ${(u.equipment || []).map(eq => `<span class="text-xs px-2.5 py-1 rounded-lg bg-bgSecondary border border-borderSubtle text-accent font-semibold">${escapeHtml(eq)}</span>`).join('')}
         </div>
+      </div>
+
+      <div id="pwa-install-card" class="rounded-2xl bg-surface border border-borderSubtle p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-bold text-white flex items-center gap-2"><i data-lucide="smartphone" class="w-4 h-4 text-accent"></i> Instalar como App</h3>
+          <p class="text-xs text-gray-400 mt-1">Instale na tela inicial para abrir em tela cheia. No Android use o Chrome; no iPhone use Safari &rarr; Compartilhar.</p>
+        </div>
+        <button id="btn-install-pwa" type="button" onclick="installHeroPWA()" class="px-4 py-2.5 rounded-xl bg-accent text-gray-950 font-bold text-xs">
+          Instalar App
+        </button>
       </div>
 
       <div class="rounded-2xl bg-surface border border-borderSubtle p-5 flex flex-wrap items-center justify-between gap-3">
