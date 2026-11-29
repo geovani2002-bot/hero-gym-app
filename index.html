@@ -2667,7 +2667,7 @@ function renderHomeScreen() {
       <!-- Top Greeting + Gamification Pill -->
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 class="text-2xl font-extrabold text-white">${getGreeting()}, ${escapeHtml(APP_STATE.user.name).toUpperCase()} 👋</h1>
+          <h1 class="text-2xl font-extrabold text-white">${getGreeting()}${APP_STATE.user.name ? ', ' + escapeHtml(APP_STATE.user.name).toUpperCase() : ''} 👋</h1>
           <p class="text-xs sm:text-sm text-gray-400">${trainedThisWeek} de ${APP_STATE.user.weeklyTarget} treinos concluídos esta semana</p>
         </div>
         <button type="button" onclick="UI_STATE.progressSubTab='gamification'; setTab('progress');" class="px-3.5 py-2 rounded-xl bg-surface border border-borderSubtle hover:border-accent/50 flex items-center gap-2 transition">
@@ -2675,6 +2675,26 @@ function renderHomeScreen() {
           <span class="text-xs font-bold text-white">${lv.name} · <span class="font-mono text-accent">${APP_STATE.gamification.xp} XP</span></span>
         </button>
       </div>
+
+      ${(() => {
+        const u = APP_STATE.user || {};
+        const missingProfile = !String(u.name || '').trim() || !Number(u.weightKg) || !Number(u.age);
+        if (!missingProfile) return '';
+        return `
+          <section class="rounded-2xl bg-sky-500/10 border border-sky-500/40 p-4 space-y-3">
+            <div>
+              <p class="text-xs font-extrabold uppercase tracking-wider text-sky-300">🚀 Primeiro Acesso — Complete seu Perfil</p>
+              <p class="text-xs text-gray-300 mt-0.5">Informe seu nome, peso e idade para calibrar suas calorias, proteínas e hidratação.</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <input id="ob-name" type="text" value="${escapeHtml(u.name || '')}" placeholder="Seu nome" class="px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white" />
+              <input id="ob-weight" type="number" step="0.1" min="30" max="300" value="${u.weightKg || ''}" placeholder="Peso atual (kg)" class="px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" />
+              <input id="ob-age" type="number" min="14" max="95" value="${u.age || ''}" placeholder="Idade (anos)" class="px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" />
+            </div>
+            <button type="button" onclick="saveFirstAccessProfile()" class="px-4 py-2 rounded-xl bg-accent text-gray-950 font-bold text-xs">Salvar Dados Iniciais</button>
+          </section>
+        `;
+      })()}
 
       ${(() => {
         const wc = getWeeklyWeightCheckinStatus();
@@ -4438,6 +4458,22 @@ window.saveStandaloneExercise = function() {
   } else {
     showToast(`Exercício avulso registrado (${formatMinutesHuman(mins)} · ${kcal} kcal)!`, 'success');
   }
+};
+
+window.saveFirstAccessProfile = function() {
+  const nm = (document.getElementById('ob-name') || {}).value.trim();
+  const w = Number((document.getElementById('ob-weight') || {}).value);
+  const age = Number((document.getElementById('ob-age') || {}).value);
+  if (!nm || !Number.isFinite(w) || w < 30 || !Number.isFinite(age) || age < 14) {
+    showToast('Preencha Nome, Peso (kg) e Idade válidos.', 'warning');
+    return;
+  }
+  APP_STATE.user.name = nm;
+  APP_STATE.user.weightKg = w;
+  APP_STATE.user.age = Math.round(age);
+  syncNutritionTargetsFromProfile();
+  markDirty(); renderApp();
+  showToast('Perfil inicial salvo! Metas calculadas automaticamente.', 'success');
 };
 
 window.openHeroManualModal = function() {
@@ -6886,19 +6922,40 @@ function renderBodyProfileTab() {
 
       ${b ? `
         <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div class="p-3.5 rounded-xl bg-surface border border-borderSubtle"><p class="text-xs text-gray-400">Peso</p><p class="text-lg font-extrabold font-mono text-white">${b.weightKg} kg</p></div>
-          <div class="p-3.5 rounded-xl bg-surface border border-borderSubtle"><p class="text-xs text-gray-400">IMC</p><p class="text-lg font-extrabold font-mono text-info">${imc}</p></div>
-          <div class="p-3.5 rounded-xl bg-surface border border-borderSubtle"><p class="text-xs text-gray-400">% Gordura</p><p class="text-lg font-extrabold font-mono text-amber-400">${b.bodyFatPct || 0}%</p></div>
-          <div class="p-3.5 rounded-xl bg-surface border border-borderSubtle"><p class="text-xs text-gray-400">Massa Muscular</p><p class="text-lg font-extrabold font-mono text-accent">${b.muscleMassKg || 0} kg</p></div>
-          <div class="p-3.5 rounded-xl bg-surface border border-borderSubtle"><p class="text-xs text-gray-400">Massa Magra</p><p class="text-lg font-extrabold font-mono text-white">${b.leanMassKg || 0} kg</p></div>
+          <div class="p-3.5 rounded-xl bg-surface border border-borderSubtle">
+            <p class="text-xs text-gray-400">Peso (kg)</p>
+            <input type="number" step="0.1" value="${b.weightKg || ''}" onchange="updateLatestBodyField('weightKg', this.value)" class="w-full mt-0.5 bg-transparent text-lg font-extrabold font-mono text-white focus:outline-none focus:border-b focus:border-accent" />
+          </div>
+          <div class="p-3.5 rounded-xl bg-surface border border-borderSubtle">
+            <p class="text-xs text-gray-400">IMC</p>
+            <p class="text-lg font-extrabold font-mono text-info mt-0.5">${imc}</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-surface border border-borderSubtle">
+            <p class="text-xs text-gray-400">% Gordura</p>
+            <input type="number" step="0.1" value="${b.bodyFatPct || ''}" onchange="updateLatestBodyField('bodyFatPct', this.value)" class="w-full mt-0.5 bg-transparent text-lg font-extrabold font-mono text-amber-400 focus:outline-none focus:border-b focus:border-accent" />
+          </div>
+          <div class="p-3.5 rounded-xl bg-surface border border-borderSubtle">
+            <p class="text-xs text-gray-400">Massa Muscular (kg)</p>
+            <input type="number" step="0.1" value="${b.muscleMassKg || ''}" onchange="updateLatestBodyField('muscleMassKg', this.value)" class="w-full mt-0.5 bg-transparent text-lg font-extrabold font-mono text-accent focus:outline-none focus:border-b focus:border-accent" />
+          </div>
+          <div class="p-3.5 rounded-xl bg-surface border border-borderSubtle">
+            <p class="text-xs text-gray-400">Massa Magra (kg)</p>
+            <input type="number" step="0.1" value="${b.leanMassKg || ''}" onchange="updateLatestBodyField('leanMassKg', this.value)" class="w-full mt-0.5 bg-transparent text-lg font-extrabold font-mono text-white focus:outline-none focus:border-b focus:border-accent" />
+          </div>
         </div>
 
         <div class="rounded-2xl bg-surface border border-borderSubtle p-4">
-          <h4 class="text-xs font-bold uppercase text-gray-400 mb-3">Circunferências (cm)</h4>
+          <div class="flex items-center justify-between mb-3">
+            <h4 class="text-xs font-bold uppercase text-gray-400">Circunferências (cm) — toque para editar</h4>
+          </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-            ${[['Braço',b.armCm||0],['Antebraço',b.forearmCm||0],['Peito',b.chestCm||0],['Cintura',b.waistCm||0],['Abdômen',b.abdomenCm||0],['Quadril',b.hipCm||0],['Coxa',b.thighCm||0],['Panturrilha',b.calfCm||0]].map(([lbl, v]) => `
-              <div class="p-2.5 rounded-xl bg-bgSecondary border border-borderSubtle flex justify-between">
-                <span class="text-gray-400">${lbl}</span><strong class="font-mono text-white">${v} cm</strong>
+            ${[['armCm','Braço',b.armCm],['forearmCm','Antebraço',b.forearmCm],['chestCm','Peito',b.chestCm],['waistCm','Cintura',b.waistCm],['abdomenCm','Abdômen',b.abdomenCm],['hipCm','Quadril',b.hipCm],['thighCm','Coxa',b.thighCm],['calfCm','Panturrilha',b.calfCm]].map(([k, lbl, v]) => `
+              <div class="p-2.5 rounded-xl bg-bgSecondary border border-borderSubtle flex items-center justify-between gap-2">
+                <span class="text-gray-400">${lbl}</span>
+                <div class="flex items-center gap-1">
+                  <input type="number" step="0.1" value="${v || ''}" placeholder="0" onchange="updateLatestBodyField('${k}', this.value)" class="w-14 bg-transparent text-right font-mono font-bold text-white focus:outline-none focus:border-b focus:border-accent" />
+                  <span class="text-gray-500">cm</span>
+                </div>
               </div>
             `).join('')}
           </div>
@@ -6965,23 +7022,61 @@ window.handleBodyPhotosUpload = function(files) {
   });
 };
 
+window.updateLatestBodyField = function(field, rawVal) {
+  if (!APP_STATE.bodyProfile || !Array.isArray(APP_STATE.bodyProfile.history) || !APP_STATE.bodyProfile.history.length) return;
+  const val = Number(rawVal);
+  if (!Number.isFinite(val) || val < 0) return;
+  const latest = APP_STATE.bodyProfile.history[APP_STATE.bodyProfile.history.length - 1];
+  latest[field] = val;
+  if (field === 'weightKg' && val > 0) {
+    APP_STATE.user.weightKg = val;
+    if (latest.bodyFatPct > 0) {
+      latest.leanMassKg = Number((val * (1 - latest.bodyFatPct / 100)).toFixed(1));
+      latest.muscleMassKg = Number((latest.leanMassKg * 0.52).toFixed(1));
+    }
+    syncNutritionTargetsFromProfile();
+  } else if (field === 'bodyFatPct' && latest.weightKg > 0) {
+    latest.leanMassKg = Number((latest.weightKg * (1 - val / 100)).toFixed(1));
+    latest.muscleMassKg = Number((latest.leanMassKg * 0.52).toFixed(1));
+  }
+  markDirty(); renderApp();
+  showToast('Medida atualizada!', 'success');
+};
+
 window.openBodyMeasurementModal = function() {
   const hist = (APP_STATE.bodyProfile && APP_STATE.bodyProfile.history) ? APP_STATE.bodyProfile.history : [];
-  const b = hist.length ? hist[hist.length - 1] : { weightKg: APP_STATE.user.weightKg || 75, bodyFatPct: 18, waistCm: 85, armCm: 35, chestCm: 100, thighCm: 55, forearmCm: 28, abdomenCm: 88, hipCm: 98, calfCm: 38 };
+  const b = hist.length ? hist[hist.length - 1] : { weightKg: APP_STATE.user.weightKg || '', bodyFatPct: '', muscleMassKg: '', leanMassKg: '', armCm: '', forearmCm: '', chestCm: '', waistCm: '', abdomenCm: '', hipCm: '', thighCm: '', calfCm: '' };
   openModal(`
-    <div class="space-y-3">
-      <h3 class="text-lg font-extrabold text-white">Registrar Medidas — Manutenção do Corpo</h3>
-      <div class="grid grid-cols-3 gap-2 text-xs">
-        <div><label class="text-gray-400">Peso (kg)</label><input id="bm-w" type="number" step="0.1" value="${b.weightKg}" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
-        <div><label class="text-gray-400">% Gordura</label><input id="bm-bf" type="number" step="0.1" value="${b.bodyFatPct || 18}" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
-        <div><label class="text-gray-400">Cintura (cm)</label><input id="bm-waist" type="number" step="0.1" value="${b.waistCm || 85}" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
-        <div><label class="text-gray-400">Braço (cm)</label><input id="bm-arm" type="number" step="0.1" value="${b.armCm || 35}" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
-        <div><label class="text-gray-400">Peito (cm)</label><input id="bm-chest" type="number" step="0.1" value="${b.chestCm || 100}" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
-        <div><label class="text-gray-400">Coxa (cm)</label><input id="bm-thigh" type="number" step="0.1" value="${b.thighCm || 55}" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+    <div class="space-y-3.5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">Registrar Medidas — Manutenção do Corpo</h3>
+        <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
-      <div class="flex justify-end gap-2 pt-2">
+      <div class="space-y-2">
+        <p class="text-[11px] font-bold uppercase text-accent">Composição Corporal</p>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div><label class="text-[10px] text-gray-400">Peso (kg)</label><input id="bm-w" type="number" step="0.1" value="${b.weightKg ?? ''}" placeholder="Ex: 80.0" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">% Gordura</label><input id="bm-bf" type="number" step="0.1" value="${b.bodyFatPct ?? ''}" placeholder="Ex: 18" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Massa Muscular (kg)</label><input id="bm-muscle" type="number" step="0.1" value="${b.muscleMassKg ?? ''}" placeholder="Auto" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Massa Magra (kg)</label><input id="bm-lean" type="number" step="0.1" value="${b.leanMassKg ?? ''}" placeholder="Auto" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+        </div>
+      </div>
+      <div class="space-y-2">
+        <p class="text-[11px] font-bold uppercase text-sky-400">Circunferências (cm)</p>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div><label class="text-[10px] text-gray-400">Braço</label><input id="bm-arm" type="number" step="0.1" value="${b.armCm ?? ''}" placeholder="cm" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Antebraço</label><input id="bm-forearm" type="number" step="0.1" value="${b.forearmCm ?? ''}" placeholder="cm" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Peito</label><input id="bm-chest" type="number" step="0.1" value="${b.chestCm ?? ''}" placeholder="cm" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Cintura</label><input id="bm-waist" type="number" step="0.1" value="${b.waistCm ?? ''}" placeholder="cm" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Abdômen</label><input id="bm-abdomen" type="number" step="0.1" value="${b.abdomenCm ?? ''}" placeholder="cm" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Quadril</label><input id="bm-hip" type="number" step="0.1" value="${b.hipCm ?? ''}" placeholder="cm" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Coxa</label><input id="bm-thigh" type="number" step="0.1" value="${b.thighCm ?? ''}" placeholder="cm" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Panturrilha</label><input id="bm-calf" type="number" step="0.1" value="${b.calfCm ?? ''}" placeholder="cm" class="w-full px-2 py-1.5 rounded-lg bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-borderSubtle">
         <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-surfaceElevated text-sm text-gray-300">Cancelar</button>
-        <button type="button" onclick="saveBodyMeasurements()" class="px-4 py-2 rounded-xl bg-accent text-gray-950 font-bold text-sm">Salvar</button>
+        <button type="button" onclick="saveBodyMeasurements()" class="px-4 py-2 rounded-xl bg-accent text-gray-950 font-bold text-sm">Salvar Medidas</button>
       </div>
     </div>
   `);
@@ -6991,21 +7086,35 @@ window.saveBodyMeasurements = function() {
   if (!APP_STATE.bodyProfile) APP_STATE.bodyProfile = { history: [], photos: [], aiEvaluations: [] };
   if (!APP_STATE.bodyProfile.history) APP_STATE.bodyProfile.history = [];
   const hist = APP_STATE.bodyProfile.history;
-  const prev = hist.length ? hist[hist.length - 1] : { weightKg: APP_STATE.user.weightKg || 75, bodyFatPct: 18, forearmCm: 28, abdomenCm: 88, hipCm: 98, calfCm: 38, waistCm: 85, armCm: 35, chestCm: 100, thighCm: 55 };
-  const w = Number(document.getElementById('bm-w').value) || prev.weightKg;
-  const bf = Number(document.getElementById('bm-bf').value) || prev.bodyFatPct;
-  const lean = Number((w * (1 - bf / 100)).toFixed(1));
-  const muscle = Number((lean * 0.52).toFixed(1));
+  const prev = hist.length ? hist[hist.length - 1] : {};
+  const num = (id, fallback) => {
+    const raw = (document.getElementById(id) || {}).value;
+    const v = Number(raw);
+    return (raw !== '' && Number.isFinite(v) && v >= 0) ? v : (Number(fallback) || 0);
+  };
+  const w = num('bm-w', prev.weightKg || APP_STATE.user.weightKg);
+  if (!w || w <= 0) { showToast('Informe seu Peso (kg) para salvar.', 'warning'); return; }
+  const bf = num('bm-bf', prev.bodyFatPct);
+  const autoLean = bf > 0 ? Number((w * (1 - bf / 100)).toFixed(1)) : 0;
+  const lean = num('bm-lean', autoLean);
+  const autoMuscle = lean > 0 ? Number((lean * 0.52).toFixed(1)) : 0;
+  const muscle = num('bm-muscle', autoMuscle);
   APP_STATE.user.weightKg = w;
   syncNutritionTargetsFromProfile();
   APP_STATE.bodyProfile.history.push({
-    ...prev,
     date: getLocalDateKey(),
-    weightKg: w, bodyFatPct: bf, leanMassKg: lean, muscleMassKg: muscle,
-    waistCm: Number(document.getElementById('bm-waist').value) || prev.waistCm,
-    armCm: Number(document.getElementById('bm-arm').value) || prev.armCm,
-    chestCm: Number(document.getElementById('bm-chest').value) || prev.chestCm,
-    thighCm: Number(document.getElementById('bm-thigh').value) || prev.thighCm
+    weightKg: w,
+    bodyFatPct: bf,
+    leanMassKg: lean,
+    muscleMassKg: muscle,
+    armCm: num('bm-arm', prev.armCm),
+    forearmCm: num('bm-forearm', prev.forearmCm),
+    chestCm: num('bm-chest', prev.chestCm),
+    waistCm: num('bm-waist', prev.waistCm),
+    abdomenCm: num('bm-abdomen', prev.abdomenCm),
+    hipCm: num('bm-hip', prev.hipCm),
+    thighCm: num('bm-thigh', prev.thighCm),
+    calfCm: num('bm-calf', prev.calfCm)
   });
   const { newlyUnlocked } = awardNewBadges();
   markDirty(); closeModal(); renderApp();
@@ -7261,7 +7370,7 @@ function renderProfileScreen() {
         <div><label class="block text-xs text-gray-400 mb-1">Peso Atual (kg)</label><input id="profile-weight-input" type="number" step="0.1" min="30" max="300" value="${u.weightKg}" onchange="updateProfileBodyStats('weightKg', this.value)" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-sm font-mono text-white" /></div>
         <div><label class="block text-xs text-gray-400 mb-1">Altura (cm)</label><input id="profile-height-input" type="number" step="1" min="120" max="230" value="${u.heightCm}" onchange="updateProfileBodyStats('heightCm', this.value)" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-sm font-mono text-white" /></div>
         <div><label class="block text-xs text-gray-400 mb-1">Meta de Peso (kg)</label><input id="profile-target-weight-input" type="number" step="0.1" min="30" max="300" value="${u.targetWeightKg || ''}" placeholder="Ex: 85.0" onchange="updateProfileBodyStats('targetWeightKg', this.value)" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-sm font-mono text-white" /></div>
-        <div><label class="block text-xs text-gray-400 mb-1">Idade (anos)</label><input type="number" min="14" max="95" value="${u.age || 30}" onchange="APP_STATE.user.age=Math.max(14,Number(this.value)||30); syncNutritionTargetsFromProfile(); markDirty(); renderApp();" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-sm font-mono text-white" /></div>
+        <div><label class="block text-xs text-gray-400 mb-1">Idade (anos)</label><input type="number" min="14" max="95" value="${u.age || ''}" placeholder="Ex: 30" onchange="APP_STATE.user.age=Math.max(14,Number(this.value)||30); syncNutritionTargetsFromProfile(); markDirty(); renderApp();" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-sm font-mono text-white" /></div>
         <div><label class="block text-xs text-gray-400 mb-1">Nível de Atividade</label>
           <select onchange="APP_STATE.user.activityFactor=Number(this.value); syncNutritionTargetsFromProfile(); markDirty(); renderApp();" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-sm text-white">
             ${[[1.20,'Sedentário (1.20)'],[1.35,'Levemente ativo (1.35)'],[1.50,'Moderado (1.50)'],[1.70,'Muito ativo (1.70)'],[1.85,'Extremo (1.85)']].map(([f, lbl]) => `<option value="${f}" ${Number(u.activityFactor||1.50)===f?'selected':''}>${lbl}</option>`).join('')}
@@ -7363,6 +7472,12 @@ function buildCleanResetState(baseState) {
   clean.sessions = [];
   clean.activeSession = null;
   clean.gamification = { xp: 0, streakDays: 0, unlockedBadges: [], waterGoalDays: [], proteinGoalDays: [], deficitGoalDays: [], recipesLoggedCount: 0, recommendedFoodsCount: 0, ocrScansCount: 0 };
+  if (clean.user) {
+    clean.user.name = '';
+    clean.user.weightKg = '';
+    clean.user.age = '';
+    clean.user.targetWeightKg = '';
+  }
   if (clean.bodyProfile) {
     clean.bodyProfile.history = [];
     clean.bodyProfile.photos = [];
