@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hero-gym-v17';
+const CACHE_NAME = 'hero-gym-v19';
 const CORE_ASSETS = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 const scheduledTimers = new Map();
 
