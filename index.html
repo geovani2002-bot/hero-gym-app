@@ -2662,6 +2662,40 @@ function renderHomeScreen() {
       ` : ''}
 
       <!-- 4. CONTADOR DE ÁGUA + SUGESTÃO DE ALIMENTAÇÃO POR HORÁRIO -->
+            <!-- 2b. RESUMO NUTRIÇÃO & MACROS NA PÁGINA INICIAL -->
+      ${(() => {
+        const rawT = (nut.mealsToday || []).reduce((a, m) => ({
+          cal: a.cal + (Number(m.calories) || 0),
+          p: a.p + (Number(m.proteinG) || 0),
+          c: a.c + (Number(m.carbsG) || 0),
+          f: a.f + (Number(m.fatG) || 0)
+        }), { cal: 0, p: 0, c: 0, f: 0 });
+        const totals = { cal: Math.round(rawT.cal), p: round1(rawT.p), c: round1(rawT.c), f: round1(rawT.f) };
+        const protDiff = round1(Math.max(0, (nut.targets.proteinG || 150) - totals.p));
+        return `
+          <section class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-extrabold text-white">Nutrição & Macros de Hoje</h3>
+                <p class="text-[11px] text-gray-400">${protDiff > 0 ? '🧠 Faltam ' + protDiff + 'g de proteína para bater sua meta hoje.' : '✅ Meta de proteína batida hoje!'}</p>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="openAddMealModal()" class="px-3 py-1.5 rounded-xl bg-accent text-gray-950 text-xs font-bold">+ Registrar Refeição</button>
+                <button type="button" onclick="UI_STATE.nutritionSubTab='recipes'; setTab('nutrition');" class="px-2.5 py-1.5 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-semibold text-gray-200">Receitas</button>
+                <button type="button" onclick="UI_STATE.nutritionSubTab='shopping'; setTab('nutrition');" class="px-2.5 py-1.5 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-semibold text-gray-200">Mantimentos</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle"><p class="text-[11px] text-gray-400">Calorias</p><p class="text-base font-extrabold font-mono text-white">${totals.cal} <span class="text-[11px] font-normal text-gray-400">/ ${nut.targets.calories}</span></p></div>
+              <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle"><p class="text-[11px] text-gray-400">Proteínas</p><p class="text-base font-extrabold font-mono text-accent">${totals.p}g <span class="text-[11px] font-normal text-gray-400">/ ${nut.targets.proteinG}g</span></p></div>
+              <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle"><p class="text-[11px] text-gray-400">Carboidratos</p><p class="text-base font-extrabold font-mono text-info">${totals.c}g <span class="text-[11px] font-normal text-gray-400">/ ${nut.targets.carbsG}g</span></p></div>
+              <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle"><p class="text-[11px] text-gray-400">Gorduras</p><p class="text-base font-extrabold font-mono text-amber-400">${totals.f}g <span class="text-[11px] font-normal text-gray-400">/ ${nut.targets.fatG}g</span></p></div>
+            </div>
+          </section>
+        `;
+      })()}
+
+      <!-- 3. ÁGUA + SUGESTÃO DE ALIMENTAÇÃO POR HORÁRIO -->
       <div class="grid md:grid-cols-2 gap-4">
         <!-- Contador de Água -->
         <section class="rounded-2xl bg-surface border border-borderSubtle p-5 flex flex-col justify-between space-y-4">
@@ -2673,7 +2707,7 @@ function renderHomeScreen() {
                 <p class="text-xs text-gray-400 font-mono">${(nut.waterMlToday/1000).toFixed(2)}L / ${(nut.targets.waterMl/1000).toFixed(2)}L (${waterPct}%)</p>
               </div>
             </div>
-            <button type="button" onclick="setTab('nutrition')" class="text-xs font-semibold text-accent hover:underline">Nutrição →</button>
+            <button type="button" onclick="UI_STATE.progressSubTab='nutrition'; setTab('progress');" class="text-xs font-semibold text-accent hover:underline">Déficit & Nutrição →</button>
           </div>
           <div class="w-full h-2.5 rounded-full bg-bgSecondary overflow-hidden">
             <div class="h-full bg-gradient-to-r ${accentGrad} transition-all" style="width:${waterPct}%"></div>
@@ -2704,8 +2738,8 @@ function renderHomeScreen() {
             </div>
           </div>
           <p class="text-xs text-gray-400">${escapeHtml(mealSug.tip)} <span class="font-mono text-gray-200 block mt-1">${escapeHtml(mealSug.macros)}</span></p>
-          <button type="button" onclick="setTab('nutrition')" class="w-full py-2.5 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-accent flex items-center justify-center gap-1.5 transition">
-            Ir para Aba Nutrição <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+          <button type="button" onclick="UI_STATE.progressSubTab='nutrition'; setTab('progress');" class="w-full py-2.5 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-accent flex items-center justify-center gap-1.5 transition">
+            Ir para Déficit & Nutrição <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
           </button>
         </section>
       </div>
@@ -3883,6 +3917,8 @@ window.setLastSetFeeling = function(exIdx, setIdx, rirVal) {
    ========================================================================= */
 const HERO_BG = { wakeLock: null, keepScreenOn: true, swReg: null };
 
+const round1 = (v) => Math.round((Number(v) || 0) * 10) / 10;
+
 function getLocalDateKey(d) {
   const dt = d ? new Date(d) : new Date();
   const y = dt.getFullYear();
@@ -4173,12 +4209,13 @@ function recordTodayNutritionSnapshot() {
   ensureDailyNutritionReset();
   const n = APP_STATE.nutrition;
   const today = getLocalDateKey();
-  const totals = (n.mealsToday || []).reduce((a, m) => ({
+  const rawT = (n.mealsToday || []).reduce((a, m) => ({
     cal: a.cal + (Number(m.calories) || 0),
     p: a.p + (Number(m.proteinG) || 0),
     c: a.c + (Number(m.carbsG) || 0),
     f: a.f + (Number(m.fatG) || 0)
   }), { cal: 0, p: 0, c: 0, f: 0 });
+  const totals = { cal: Math.round(rawT.cal), p: round1(rawT.p), c: round1(rawT.c), f: round1(rawT.f) };
   const met = calculateBodyMaintenanceMetrics();
   n.dailyHistory[today] = {
     date: today,
@@ -5084,10 +5121,11 @@ window.saveManualGifUrl = function() {
    ========================================================================= */
 function renderNutritionScreen() {
   const n = APP_STATE.nutrition;
-  const totals = n.mealsToday.reduce((a, m) => ({
-    cal: a.cal + m.calories, p: a.p + m.proteinG, c: a.c + m.carbsG, f: a.f + m.fatG
+  const rawT = n.mealsToday.reduce((a, m) => ({
+    cal: a.cal + (Number(m.calories) || 0), p: a.p + (Number(m.proteinG) || 0), c: a.c + (Number(m.carbsG) || 0), f: a.f + (Number(m.fatG) || 0)
   }), { cal: 0, p: 0, c: 0, f: 0 });
-  const protDiff = n.targets.proteinG - totals.p;
+  const totals = { cal: Math.round(rawT.cal), p: round1(rawT.p), c: round1(rawT.c), f: round1(rawT.f) };
+  const protDiff = round1(Math.max(0, n.targets.proteinG - totals.p));
 
   return `
     <div class="space-y-5 fade-in">
@@ -5139,7 +5177,7 @@ function renderNutritionScreen() {
 
       <!-- Sub-tabs -->
       <div class="flex gap-2">
-        ${[['diary','Diário Alimentar'],['recipes','Receitas'],['shopping','Lista de Compras']].map(([k, lbl]) => `
+        ${[['diary','Diário Alimentar'],['recipes','Receitas'],['shopping','Mantimentos']].map(([k, lbl]) => `
           <button type="button" onclick="UI_STATE.nutritionSubTab='${k}'; renderApp();" class="px-3.5 py-2 rounded-xl text-xs font-bold ${UI_STATE.nutritionSubTab===k?'bg-accent text-gray-950':'bg-surface border border-borderSubtle text-gray-300'}">${lbl}</button>
         `).join('')}
       </div>
@@ -5162,28 +5200,39 @@ function renderNutritionScreen() {
           const met = calculateBodyMaintenanceMetrics();
           const bucket = getActiveGoalBucket();
           const showAll = Boolean(UI_STATE.showAllRecipes);
-          const recs = showAll ? HERO_RECIPES_CATALOG : HERO_RECIPES_CATALOG.filter(r => r.goal === bucket);
+          const pantryLower = getAvailablePantryNames();
+          const pantryRecs = (APP_STATE.nutrition.pantryRecipes || []);
+          const baseRecs = (showAll ? HERO_RECIPES_CATALOG : HERO_RECIPES_CATALOG.filter(r => r.goal === bucket))
+            .map(r => ({ ...r, _match: scoreRecipeByPantry(r, pantryLower) }))
+            .sort((a, b) => b._match.matched - a._match.matched);
+          const combined = [...pantryRecs.map(r => ({ ...r, _match: { matched: r.ingredients.length, total: r.ingredients.length }, _fromPantry: true })), ...baseRecs];
           return `
             <div class="space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-surface border border-accent/30">
                 <div>
-                  <p class="text-xs font-bold text-white">⭐ Cardápio Recomendado para: <span class="text-accent">${escapeHtml(met.goalLabel)}</span></p>
-                  <p class="text-[11px] text-gray-400">Meta diária: ${met.targetCalories} kcal · ${met.targetProteinG}g proteína</p>
+                  <p class="text-xs font-bold text-white">⭐ Receitas com seus Mantimentos · <span class="text-accent">${escapeHtml(met.goalLabel)}</span></p>
+                  <p class="text-[11px] text-gray-400">${pantryLower.length} mantimento(s) disponíveis · Meta: ${met.targetCalories} kcal · ${met.targetProteinG}g prot</p>
                 </div>
-                <button type="button" onclick="UI_STATE.showAllRecipes=!UI_STATE.showAllRecipes; renderApp();" class="px-3 py-1.5 rounded-xl bg-bgSecondary border border-borderSubtle text-xs font-bold text-gray-200">
-                  ${showAll ? 'Mostrar só do meu objetivo' : 'Ver todas (' + HERO_RECIPES_CATALOG.length + ')'}
-                </button>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" onclick="generatePantryMenuRecipes()" class="px-3 py-1.5 rounded-xl bg-accent text-gray-950 text-xs font-bold">✨ Gerar Cardápio dos Mantimentos</button>
+                  <button type="button" onclick="UI_STATE.showAllRecipes=!UI_STATE.showAllRecipes; renderApp();" class="px-3 py-1.5 rounded-xl bg-bgSecondary border border-borderSubtle text-xs font-bold text-gray-200">
+                    ${showAll ? 'Só meu objetivo' : 'Ver todas'}
+                  </button>
+                </div>
               </div>
               <div class="grid sm:grid-cols-2 gap-3">
-                ${recs.map(r => `
-                  <div class="p-4 rounded-2xl bg-surface border ${r.goal === bucket ? 'border-accent/40' : 'border-borderSubtle'} flex flex-col justify-between space-y-3">
+                ${combined.map(r => `
+                  <div class="p-4 rounded-2xl bg-surface border ${r._fromPantry ? 'border-emerald-500/50' : r.goal === bucket ? 'border-accent/40' : 'border-borderSubtle'} flex flex-col justify-between space-y-3">
                     <div class="space-y-1.5">
-                      <span class="inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-accent/15 text-accent">${escapeHtml(r.tag)}</span>
+                      <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <span class="inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded ${r._fromPantry ? 'bg-emerald-500/20 text-emerald-300' : 'bg-accent/15 text-accent'}">${escapeHtml(r.tag)}</span>
+                        <span class="text-[10px] font-mono ${r._match.matched > 0 ? 'text-emerald-400' : 'text-gray-500'}">${r._match.matched}/${r._match.total} em Mantimentos</span>
+                      </div>
                       <h4 class="font-bold text-sm text-white">${escapeHtml(r.name)}</h4>
                       <p class="text-xs font-mono text-accent">${r.calories} kcal · P ${r.proteinG}g · C ${r.carbsG}g · G ${r.fatG}g</p>
                       <ul class="text-xs text-gray-400 space-y-0.5 pt-1">${r.ingredients.map(i => `<li>• ${escapeHtml(i)}</li>`).join('')}</ul>
                     </div>
-                    <button type="button" onclick="logRecipeToDiary('${r.id}')" class="w-full py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-white transition">+ Registrar no Diário</button>
+                    <button type="button" onclick="logAnyRecipeToDiary('${r.id}')" class="w-full py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-white transition">+ Registrar no Diário</button>
                   </div>
                 `).join('')}
               </div>
@@ -5191,13 +5240,33 @@ function renderNutritionScreen() {
           `;
         })()}
       ` : `
-        <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-2">
-          ${n.shoppingList.map((it, i) => `
-            <label class="flex items-center gap-3 p-2 rounded-lg hover:bg-bgSecondary cursor-pointer">
-              <input type="checkbox" ${it.checked?'checked':''} onchange="APP_STATE.nutrition.shoppingList[${i}].checked=this.checked; markDirty();" class="w-4 h-4 accent-emerald-500" />
-              <span class="text-sm ${it.checked?'line-through text-gray-500':'text-gray-200'}">${escapeHtml(it.item)}</span>
-            </label>
-          `).join('')}
+        <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-white">🏠 Meus Mantimentos (Despensa)</h4>
+              <p class="text-[11px] text-gray-400">Marque o que você tem em casa para a aba Receitas montar seu cardápio automaticamente.</p>
+            </div>
+            <button type="button" onclick="generatePantryMenuRecipes(); UI_STATE.nutritionSubTab='recipes'; renderApp();" class="px-3 py-1.5 rounded-xl bg-accent text-gray-950 text-xs font-bold">✨ Montar Cardápio</button>
+          </div>
+          <div class="grid sm:grid-cols-3 gap-2">
+            <select id="pantry-food-select" class="px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-xs text-white">
+              <option value="">Escolher da Biblioteca TACO/TBCA...</option>
+              ${getAllFoodLibrary().map(f => `<option value="${f.id}">[${escapeHtml(f.cat || 'Geral')}] ${escapeHtml(f.name)}</option>`).join('')}
+            </select>
+            <input id="pantry-custom-input" type="text" placeholder="Ou digite outro mantimento..." class="px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-xs text-white" />
+            <button type="button" onclick="addPantryItemFromSelect()" class="px-3 py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-accent">+ Adicionar Mantimento</button>
+          </div>
+          <div class="space-y-1.5">
+            ${getPantryItems().length ? getPantryItems().map((it, i) => `
+              <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-bgSecondary border border-borderSubtle">
+                <label class="flex items-center gap-3 flex-1 cursor-pointer">
+                  <input type="checkbox" ${it.checked !== false ? 'checked' : ''} onchange="APP_STATE.nutrition.shoppingList[${i}].checked=this.checked; markDirty(); renderApp();" class="w-4 h-4 accent-emerald-500" />
+                  <span class="text-xs sm:text-sm ${it.checked !== false ? 'text-white font-semibold' : 'text-gray-500 line-through'}">${escapeHtml(it.item)}</span>
+                </label>
+                <button type="button" onclick="removePantryItem(${i})" class="p-1.5 text-gray-400 hover:text-red-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+              </div>
+            `).join('') : '<p class="text-xs text-gray-400 text-center py-4">Nenhum mantimento cadastrado. Adicione acima para gerar receitas personalizadas.</p>'}
+          </div>
         </div>
       `}
     </div>
@@ -5384,6 +5453,147 @@ const HERO_RECIPES_CATALOG = [
 window.logRecipeToDiary = function(recipeId) {
   ensureDailyNutritionReset();
   const r = HERO_RECIPES_CATALOG.find(x => x.id === recipeId);
+  if (!r) return;
+  APP_STATE.nutrition.mealsToday.push({
+    id: 'm_' + Date.now(),
+    time: new Date().toTimeString().slice(0, 5),
+    name: r.name,
+    calories: r.calories,
+    proteinG: r.proteinG,
+    carbsG: r.carbsG,
+    fatG: r.fatG
+  });
+  APP_STATE.gamification.recipesLoggedCount = (Number(APP_STATE.gamification.recipesLoggedCount) || 0) + 1;
+  recordTodayNutritionSnapshot();
+  const { newlyUnlocked } = awardNewBadges();
+  markDirty(); renderApp();
+  if (newlyUnlocked.length > 0) {
+    showToast(`Receita registrada! Conquista: ${newlyUnlocked[0].icon} ${newlyUnlocked[0].title} (+${newlyUnlocked[0].bonusXp} XP)`, 'success');
+  } else {
+    showToast(`"${r.name}" adicionada ao Diário de hoje!`, 'success');
+  }
+};
+
+function getPantryItems() {
+  if (!APP_STATE.nutrition) APP_STATE.nutrition = {};
+  if (!Array.isArray(APP_STATE.nutrition.shoppingList)) APP_STATE.nutrition.shoppingList = [];
+  return APP_STATE.nutrition.shoppingList;
+}
+
+window.addPantryItemFromSelect = function() {
+  const sel = document.getElementById('pantry-food-select');
+  const customEl = document.getElementById('pantry-custom-input');
+  const list = getPantryItems();
+  let label = '';
+  let foodId = '';
+  if (sel && sel.value) {
+    const f = getAllFoodLibrary().find(x => x.id === sel.value);
+    if (f) { label = f.name; foodId = f.id; }
+  }
+  if (!label && customEl && customEl.value.trim()) {
+    label = customEl.value.trim();
+  }
+  if (!label) { showToast('Selecione um alimento da biblioteca ou digite o mantimento.', 'warning'); return; }
+  if (list.some(it => (it.item || '').toLowerCase() === label.toLowerCase())) {
+    showToast('Este mantimento já está cadastrado.', 'info');
+    return;
+  }
+  list.unshift({ item: label, foodId, checked: true });
+  markDirty(); renderApp();
+  showToast(`"${label}" adicionado aos Mantimentos!`, 'success');
+};
+
+window.removePantryItem = function(idx) {
+  const list = getPantryItems();
+  list.splice(idx, 1);
+  markDirty(); renderApp();
+};
+
+function getAvailablePantryNames() {
+  return getPantryItems().filter(it => it.checked !== false).map(it => (it.item || '').toLowerCase());
+}
+
+function scoreRecipeByPantry(recipe, pantryLower) {
+  if (!pantryLower.length) return { matched: 0, total: recipe.ingredients.length };
+  let matched = 0;
+  recipe.ingredients.forEach(ing => {
+    const ingL = ing.toLowerCase();
+    const ok = pantryLower.some(p => {
+      const words = p.split(/[\s,/()]+/).filter(w => w.length >= 4);
+      return ingL.includes(p) || words.some(w => ingL.includes(w));
+    });
+    if (ok) matched++;
+  });
+  return { matched, total: recipe.ingredients.length };
+}
+
+window.generatePantryMenuRecipes = function() {
+  const pantry = getPantryItems().filter(it => it.checked !== false);
+  const lib = getAllFoodLibrary();
+  const matchedFoods = [];
+  pantry.forEach(p => {
+    const byId = p.foodId ? lib.find(f => f.id === p.foodId) : null;
+    if (byId) { matchedFoods.push(byId); return; }
+    const pl = (p.item || '').toLowerCase();
+    const byName = lib.find(f => pl.includes(f.name.toLowerCase().split(' ')[0]) || f.name.toLowerCase().includes(pl));
+    if (byName) matchedFoods.push(byName);
+  });
+  const prots = matchedFoods.filter(f => f.p100 >= 11);
+  const carbs = matchedFoods.filter(f => f.c100 >= 12 && f.p100 < 15);
+  const vegs = matchedFoods.filter(f => f.cat === 'Frutas & Vegetais');
+  const fats = matchedFoods.filter(f => f.cat === 'Gorduras & Castanhas');
+
+  if (!prots.length && !carbs.length) {
+    showToast('Cadastre ao menos 1 proteína e 1 carboidrato em Mantimentos para gerar o cardápio.', 'warning');
+    return;
+  }
+  const met = calculateBodyMaintenanceMetrics();
+  const bucket = getActiveGoalBucket();
+  const mult = bucket === 'bulk' ? 1.35 : bucket === 'cut' ? 0.85 : 1.0;
+  const pick = (arr, i) => arr.length ? arr[i % arr.length] : null;
+  const buildMeal = (slot, pIdx, cIdx, vIdx, fIdx) => {
+    const pf = pick(prots, pIdx);
+    const cf = pick(carbs, cIdx);
+    const vf = pick(vegs, vIdx);
+    const ff = bucket === 'bulk' ? pick(fats, fIdx) : null;
+    const parts = [
+      pf ? { f: pf, g: Math.round((pf.defaultG || 100) * (bucket === 'cut' ? 1.2 : mult)) } : null,
+      cf ? { f: cf, g: Math.round((cf.defaultG || 100) * mult) } : null,
+      vf ? { f: vf, g: Math.round(vf.defaultG || 100) } : null,
+      ff ? { f: ff, g: Math.round(ff.defaultG || 15) } : null
+    ].filter(Boolean);
+    const totals = parts.reduce((a, x) => ({
+      cal: a.cal + Math.round(x.f.cal100 * x.g / 100),
+      p: a.p + Number((x.f.p100 * x.g / 100).toFixed(1)),
+      c: a.c + Number((x.f.c100 * x.g / 100).toFixed(1)),
+      f: a.f + Number((x.f.f100 * x.g / 100).toFixed(1))
+    }), { cal: 0, p: 0, c: 0, f: 0 });
+    return {
+      id: 'pantry_rec_' + Date.now() + '_' + pIdx,
+      goal: bucket,
+      tag: `🏠 Cardápio dos Mantimentos · ${slot}`,
+      name: `${slot}: ${parts.map(x => x.f.name.split(' ')[0]).join(' + ')}`,
+      calories: Math.round(totals.cal),
+      proteinG: Math.round(totals.p),
+      carbsG: Math.round(totals.c),
+      fatG: Math.round(totals.f),
+      ingredients: parts.map(x => `${x.g}g ${x.f.name}`)
+    };
+  };
+  APP_STATE.nutrition.pantryRecipes = [
+    buildMeal('Café da Manhã', 0, 0, 0, 0),
+    buildMeal('Almoço', 1, 1, 1, 0),
+    buildMeal('Lanche', 2, 2, 2, 1),
+    buildMeal('Jantar', 3, 0, 1, 1)
+  ];
+  markDirty(); renderApp();
+  showToast('Cardápio gerado com base nos seus Mantimentos!', 'success');
+};
+
+window.logAnyRecipeToDiary = function(recipeId) {
+  ensureDailyNutritionReset();
+  const all = [...(APP_STATE.nutrition.pantryRecipes || []), ...HERO_RECIPES_CATALOG];
+  const r = all.find(x => x.id === recipeId);
   if (!r) return;
   APP_STATE.nutrition.mealsToday.push({
     id: 'm_' + Date.now(),
@@ -5981,15 +6191,16 @@ function renderProgressNutritionTab() {
   ensureDailyNutritionReset();
   const n = APP_STATE.nutrition;
   const met = calculateBodyMaintenanceMetrics();
-  const totals = (n.mealsToday || []).reduce((a, m) => ({
+  const rawT = (n.mealsToday || []).reduce((a, m) => ({
     cal: a.cal + (Number(m.calories) || 0),
     p: a.p + (Number(m.proteinG) || 0),
     c: a.c + (Number(m.carbsG) || 0),
     f: a.f + (Number(m.fatG) || 0)
   }), { cal: 0, p: 0, c: 0, f: 0 });
+  const totals = { cal: Math.round(rawT.cal), p: round1(rawT.p), c: round1(rawT.c), f: round1(rawT.f) };
 
   const calLeft = Math.max(0, met.targetCalories - totals.cal);
-  const protLeft = Math.max(0, met.targetProteinG - totals.p);
+  const protLeft = round1(Math.max(0, met.targetProteinG - totals.p));
   const balanceToday = totals.cal - met.tdee;
   const rem = n.reminders || { waterEnabled: true, proteinEnabled: true };
   const wPlan = getWaterReminderPlan();
@@ -6016,9 +6227,14 @@ function renderProgressNutritionTab() {
           <h3 class="text-base font-extrabold text-white">Nutrição, Déficit & Manutenção Corporal</h3>
           <p class="text-xs text-gray-400">Objetivo: <strong class="text-accent">${escapeHtml(met.goalLabel)}</strong> · Gasto de Manutenção (TDEE): <strong class="font-mono text-white">${met.tdee} kcal/dia</strong></p>
         </div>
-        <button type="button" onclick="openAddMealModal()" class="px-3.5 py-2 rounded-xl bg-accent text-gray-950 font-bold text-xs flex items-center gap-1.5">
-          <i data-lucide="plus" class="w-4 h-4"></i> Registrar Alimento
-        </button>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="UI_STATE.nutritionSubTab='diary'; setTab('nutrition');" class="px-3 py-2 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-gray-200">Diário</button>
+          <button type="button" onclick="UI_STATE.nutritionSubTab='recipes'; setTab('nutrition');" class="px-3 py-2 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-gray-200">Receitas</button>
+          <button type="button" onclick="UI_STATE.nutritionSubTab='shopping'; setTab('nutrition');" class="px-3 py-2 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-gray-200">Mantimentos</button>
+          <button type="button" onclick="openAddMealModal()" class="px-3.5 py-2 rounded-xl bg-accent text-gray-950 font-bold text-xs flex items-center gap-1.5">
+            <i data-lucide="plus" class="w-4 h-4"></i> Registrar Alimento
+          </button>
+        </div>
       </div>
 
       <!-- Daily Goal Cards -->
@@ -6486,10 +6702,16 @@ function syncNutritionTargetsFromProfile() {
   if (!APP_STATE.nutrition.targets) APP_STATE.nutrition.targets = { calories: 2650, proteinG: 190, carbsG: 290, fatG: 75, waterMl: 3500 };
   const { waterMl, imc } = calculateNutritionNeeds(APP_STATE.user.weightKg, APP_STATE.user.heightCm);
   const met = calculateBodyMaintenanceMetrics();
-  APP_STATE.nutrition.targets.waterMl = waterMl;
+  const wKg = Number(APP_STATE.user.weightKg) || 75;
+  const fatG = Math.max(Math.round(wKg * 0.65), Math.round((met.targetCalories * 0.25) / 9));
+  const remKcal = Math.max(200, met.targetCalories - (met.targetProteinG * 4) - (fatG * 9));
+  const carbsG = Math.max(50, Math.round(remKcal / 4));
+  APP_STATE.nutrition.targets.waterMl = met.waterTargetMl;
   APP_STATE.nutrition.targets.proteinG = met.targetProteinG;
   APP_STATE.nutrition.targets.calories = met.targetCalories;
-  return { waterMl, proteinG: met.targetProteinG, calories: met.targetCalories, imc };
+  APP_STATE.nutrition.targets.fatG = fatG;
+  APP_STATE.nutrition.targets.carbsG = carbsG;
+  return { waterMl: met.waterTargetMl, proteinG: met.targetProteinG, calories: met.targetCalories, carbsG, fatG, imc };
 }
 
 function getWeightGoalSummary() {
