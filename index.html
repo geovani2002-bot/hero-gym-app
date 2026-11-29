@@ -2928,7 +2928,7 @@ function renderHomeScreen() {
           <div>
             <div class="flex items-center gap-2 text-xs text-gray-400">
               <span class="font-bold uppercase text-accent">Treino de Hoje</span>
-              <span>· ⏱️ ~${nextPlan.estMinutes} min · 💪 ${nextPlan.exercises.length} exercícios</span>
+              <span>· ⏱️ ~${formatMinutesHuman(calculateDayWorkoutStats(nextPlan.exercises).minutes)} · 💪 ${nextPlan.exercises.length} exercícios</span>
             </div>
             <h3 class="text-lg font-extrabold text-white mt-1">${escapeHtml(nextPlan.name)}</h3>
           </div>
@@ -3679,7 +3679,7 @@ function renderPeriodizedProgramView(accentGrad) {
                             ${completedSet.has(`${prog.activePhaseIndex + 1}-${wk.weekNumber}-${dIdx}`) ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">✓ Concluído</span>` : ''}
                           </div>
                           <p class="font-bold text-sm text-white mt-0.5">${escapeHtml(d.focus)}</p>
-                          <p class="text-[11px] text-gray-400 mt-0.5">${escapeHtml(d.level)} · ${d.estMinutes} min · ${d.exercises.length} exercícios</p>
+                          <p class="text-[11px] text-gray-400 mt-0.5">${escapeHtml(d.level)} · ${formatMinutesHuman(calculateDayWorkoutStats(d.exercises).minutes)} · ${d.exercises.length} exercícios</p>
                         </div>
                         <span class="w-9 h-9 rounded-full bg-gradient-to-r ${accentGrad} text-white flex items-center justify-center shrink-0 shadow">
                           <i data-lucide="play" class="w-4 h-4"></i>
@@ -3738,7 +3738,7 @@ function renderWorkoutScreen() {
                     <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-bgSecondary border border-borderSubtle text-info">${escapeHtml(plan.splitType || 'ABC')}</span>
                   </div>
                   <h2 class="text-lg font-extrabold text-white">${escapeHtml(plan.name)}</h2>
-                  <p class="text-xs text-gray-400 mt-0.5">${escapeHtml(plan.focus)} · ${plan.exercises.length} exercícios · ~${plan.estMinutes} min</p>
+                  <p class="text-xs text-gray-400 mt-0.5">${escapeHtml(plan.focus)} · ${plan.exercises.length} exercícios · ~${formatMinutesHuman(calculateDayWorkoutStats(plan.exercises).minutes)}</p>
                 </div>
                 <div class="flex items-center gap-2 flex-wrap">
                   <button type="button" onclick="openPlanEditorModal('${plan.id}')" class="px-3 py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-semibold text-gray-200 flex items-center gap-1.5">
@@ -3787,7 +3787,7 @@ function renderWorkoutScreen() {
                   <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-bgSecondary border border-borderSubtle text-info">${escapeHtml(tpl.splitType)}</span>
                 </div>
                 <h3 class="text-base font-extrabold text-white">${escapeHtml(tpl.name)}</h3>
-                <p class="text-xs text-gray-400">${escapeHtml(tpl.focus)} · ~${tpl.estMinutes} min</p>
+                <p class="text-xs text-gray-400">${escapeHtml(tpl.focus)} · ~${formatMinutesHuman(calculateDayWorkoutStats(tpl.exercises).minutes)}</p>
                 <ul class="text-xs text-gray-300 space-y-1 pt-2 border-t border-borderSubtle/60">
                   ${tpl.exercises.map(it => `<li>• ${escapeHtml(getExerciseById(it.exerciseId).name)} (${it.setsTarget}×${it.repsMin}-${it.repsMax})</li>`).join('')}
                 </ul>
