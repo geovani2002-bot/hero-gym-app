@@ -2030,6 +2030,10 @@ function getGamificationStats() {
     earlyWorkouts, nightWorkouts, cardioKm, waterGoalHits, waterGoalStreak,
     proteinGoalHits: proteinGoalDays.length, deficitGoalHits: deficitGoalDays.length,
     diaryDaysCount, bodyHistoryLen,
+    recipesLoggedCount: Number(APP_STATE.gamification.recipesLoggedCount) || 0,
+    recommendedFoodsCount: Number(APP_STATE.gamification.recommendedFoodsCount) || 0,
+    ocrScansCount: Number(APP_STATE.gamification.ocrScansCount) || 0,
+    customFoodsCount: (APP_STATE.nutrition && Array.isArray(APP_STATE.nutrition.customFoods)) ? APP_STATE.nutrition.customFoods.length : 0,
     bodyRegistered, arsenalMastered, phasesCompleted, cyclesCompleted
   };
 }
@@ -2102,10 +2106,17 @@ function getAllBadges() {
     { num: '57', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'nutrition_diary_7', icon: '🥗', title: 'Diário Disciplinado', desc: 'Registrou refeições em 7 dias distintos', bonusXp: 550, unlocked: st.diaryDaysCount >= 7 },
     { num: '58', tier: 'Prata (Guardião)', tierGroup: 'Prata', id: 'goal_balance_7', icon: '⚖️', title: 'Alquimia Metabólica', desc: 'Manteve o balanço calórico alinhado ao objetivo por 7 dias', bonusXp: 900, unlocked: st.deficitGoalHits >= 7 },
     { num: '59', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'body_track_5', icon: '📏', title: 'Escultor do Corpo', desc: 'Registrou 5 medições na seção Manutenção do Corpo', bonusXp: 500, unlocked: st.bodyHistoryLen >= 5 },
-    { num: '60', tier: 'Ouro (Campeão)', tierGroup: 'Ouro', id: 'water_30', icon: '🌊', title: 'Mestre da Hidratação', desc: 'Bateu a meta diária de água em 30 dias', bonusXp: 1500, unlocked: st.waterGoalHits >= 30 }
+    { num: '60', tier: 'Ouro (Campeão)', tierGroup: 'Ouro', id: 'water_30', icon: '🌊', title: 'Mestre da Hidratação', desc: 'Bateu a meta diária de água em 30 dias', bonusXp: 1500, unlocked: st.waterGoalHits >= 30 },
+    { num: '61', tier: 'Iniciante (Recruta)', tierGroup: 'Iniciante', id: 'recipe_1', icon: '👨‍🍳', title: 'Chef Fitness', desc: 'Registrou sua 1ª receita do cardápio recomendado no Diário', bonusXp: 200, unlocked: st.recipesLoggedCount >= 1 },
+    { num: '62', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'recipe_10', icon: '🍽️', title: 'Mestre da Cozinha', desc: 'Registrou 10 receitas do cardápio no Diário', bonusXp: 550, unlocked: st.recipesLoggedCount >= 10 },
+    { num: '63', tier: 'Iniciante (Recruta)', tierGroup: 'Iniciante', id: 'rec_food_10', icon: '⭐', title: 'Escolha Inteligente', desc: 'Registrou 10 alimentos recomendados para o seu objetivo', bonusXp: 250, unlocked: st.recommendedFoodsCount >= 10 },
+    { num: '64', tier: 'Prata (Guardião)', tierGroup: 'Prata', id: 'rec_food_50', icon: '🎯', title: 'Precisão Nutricional', desc: 'Registrou 50 alimentos recomendados para o seu objetivo', bonusXp: 850, unlocked: st.recommendedFoodsCount >= 50 },
+    { num: '65', tier: 'Iniciante (Recruta)', tierGroup: 'Iniciante', id: 'ocr_scan_1', icon: '📷', title: 'Olho Biônico', desc: 'Escaneou seu 1º rótulo nutricional com a câmera (OCR)', bonusXp: 250, unlocked: st.ocrScansCount >= 1 },
+    { num: '66', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'ocr_scan_10', icon: '🔬', title: 'Scanner de Elite', desc: 'Escaneou 10 rótulos nutricionais com a câmera (OCR)', bonusXp: 600, unlocked: st.ocrScansCount >= 10 },
+    { num: '67', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'custom_food_5', icon: '📚', title: 'Curador da Despensa', desc: 'Salvou 5 alimentos próprios ou escaneados na Biblioteca', bonusXp: 450, unlocked: st.customFoodsCount >= 5 }
   ];
   const allUnlocked = list.every(b => b.unlocked);
-  list.push({ num: '61', tier: 'Mítico (Semideus)', tierGroup: 'Mítico', id: 'olympus_pantheon', icon: '🌟', title: 'Panteão do Olimpo', desc: `Desbloqueou todas as outras ${list.length} conquistas do HERO GYM`, bonusXp: 25000, unlocked: allUnlocked });
+  list.push({ num: '68', tier: 'Mítico (Semideus)', tierGroup: 'Mítico', id: 'olympus_pantheon', icon: '🌟', title: 'Panteão do Olimpo', desc: `Desbloqueou todas as outras ${list.length} conquistas do HERO GYM`, bonusXp: 25000, unlocked: allUnlocked });
   return list;
 }
 
@@ -2556,6 +2567,23 @@ function renderHomeScreen() {
         </button>
       </div>
 
+      ${(() => {
+        const wc = getWeeklyWeightCheckinStatus();
+        if (!wc.due) return '';
+        return `
+          <section class="rounded-2xl bg-amber-500/10 border border-amber-500/35 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0 text-base">⚖️</div>
+              <div class="min-w-0">
+                <p class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Check-in Semanal de Peso</p>
+                <p class="text-xs text-gray-200 mt-0.5">${escapeHtml(wc.msg)}</p>
+              </div>
+            </div>
+            <button type="button" onclick="openBodyMeasurementModal()" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-gray-950 font-bold text-xs shrink-0">Registrar Peso Agora</button>
+          </section>
+        `;
+      })()}
+
       <!-- 1. FAIXA DOS DIAS DA SEMANA (Marcando dias com treino) -->
       <section class="rounded-2xl bg-surface border border-borderSubtle p-4">
         <div class="flex items-center justify-between mb-3">
@@ -2872,29 +2900,154 @@ window.startProgramDayWorkout = function(phaseIdx, weekNum, dayIdx) {
   markDirty(); startElapsedTicker(); renderApp();
 };
 
+window.updateProgramAddExerciseList = function(phaseIdx, weekNum, dayIdx) {
+  const cat = (document.getElementById('prog-add-cat') || {}).value || 'Todas';
+  const q = ((document.getElementById('prog-add-q') || {}).value || '').toLowerCase().trim();
+  const listEl = document.getElementById('prog-add-list');
+  if (!listEl) return;
+  const filtered = APP_STATE.exercises.filter(e => {
+    const eCat = getExercisePhotoCategory(e) || e.primaryMuscle || 'Outros';
+    const matchCat = (cat === 'Todas') || (eCat === cat);
+    const matchQ = !q || e.name.toLowerCase().includes(q) || (e.primaryMuscle || '').toLowerCase().includes(q) || eCat.toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
+  listEl.innerHTML = filtered.length ? filtered.map(ex => `
+    <button type="button" onclick="addExToProgramDay(${phaseIdx}, ${weekNum}, ${dayIdx}, '${ex.id}')" class="w-full text-left p-2.5 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border border-borderSubtle flex items-center gap-3">
+      <div class="w-11 h-11 rounded-lg bg-white overflow-hidden shrink-0 flex items-center justify-center">
+        ${ex.gifUrl ? `<img referrerpolicy="no-referrer" src="${ex.gifUrl}" class="w-full h-full object-contain" />` : `<span class="text-xs text-gray-800 font-bold">GIF</span>`}
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="font-bold text-xs sm:text-sm text-white truncate">${escapeHtml(ex.name)}</p>
+        <p class="text-[11px] text-gray-400">${escapeHtml(ex.primaryMuscle)} · ${escapeHtml(ex.equipment)}</p>
+      </div>
+      <span class="text-xs font-bold text-accent shrink-0">+ Incluir</span>
+    </button>
+  `).join('') : '<p class="text-xs text-gray-400 text-center py-6">Nenhum exercício encontrado nessa categoria. Troque a categoria ou limpe a busca.</p>';
+};
+
 window.openAddExToProgramDayModal = function(phaseIdx, weekNum, dayIdx) {
+  const prog = ensurePeriodizedProgram();
+  const dayObj = prog.phases[phaseIdx] && prog.phases[phaseIdx].weeks[weekNum - 1] && prog.phases[phaseIdx].weeks[weekNum - 1].days[dayIdx];
+  const categories = ['Todas', ...Array.from(new Set(APP_STATE.exercises.map(e => getExercisePhotoCategory(e) || e.primaryMuscle || 'Outros')))];
+  let defaultCat = 'Todas';
+  if (dayObj) {
+    const focusLower = String(dayObj.focus || '').toLowerCase();
+    const matchedByFocus = categories.find(c => c !== 'Todas' && focusLower.includes(c.toLowerCase()));
+    if (matchedByFocus) {
+      defaultCat = matchedByFocus;
+    } else if (dayObj.exercises && dayObj.exercises.length) {
+      const firstEx = getExerciseById(dayObj.exercises[0].exerciseId);
+      const firstCat = getExercisePhotoCategory(firstEx) || firstEx.primaryMuscle;
+      if (firstCat && categories.includes(firstCat)) defaultCat = firstCat;
+    }
+  }
+  openModal(`
+    <div class="space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-white">+ Adicionar Exercício da Biblioteca</h3>
+          <p class="text-[11px] text-gray-400">Categoria da seção marcada automaticamente — você pode trocar para Cardio ou outra.</p>
+        </div>
+        <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-2">
+        <select id="prog-add-cat" onchange="updateProgramAddExerciseList(${phaseIdx}, ${weekNum}, ${dayIdx})" class="px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-xs text-white font-semibold">
+          ${categories.map(c => `<option value="${escapeHtml(c)}" ${c === defaultCat ? 'selected' : ''}>Categoria: ${escapeHtml(c)}</option>`).join('')}
+        </select>
+        <input id="prog-add-q" type="text" oninput="updateProgramAddExerciseList(${phaseIdx}, ${weekNum}, ${dayIdx})" placeholder="Buscar exercício (ex: puxada, cardio, bike...)" class="px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-xs text-white" />
+      </div>
+      <div id="prog-add-list" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+    </div>
+  `);
+  updateProgramAddExerciseList(phaseIdx, weekNum, dayIdx);
+};
+
+window.openEditProgramDayExerciseModal = function(phaseIdx, weekNum, dayIdx, exIdx) {
+  const prog = ensurePeriodizedProgram();
+  const dayObj = prog.phases[phaseIdx].weeks[weekNum - 1].days[dayIdx];
+  const item = dayObj && dayObj.exercises[exIdx];
+  if (!item) return;
+  const ex = getExerciseById(item.exerciseId);
+  const techs = ['Convencional', 'Aquecimento', 'Superset', 'Dropset', 'Bi-set', 'Rest-pause'];
   openModal(`
     <div class="space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-lg font-extrabold text-white">+ Adicionar Exercício ao Dia</h3>
+        <div>
+          <p class="text-[11px] font-bold uppercase text-accent">Editar Exercício do Plano</p>
+          <h3 class="text-base font-extrabold text-white">${escapeHtml(ex.name)}</h3>
+        </div>
         <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
-      <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
-        ${APP_STATE.exercises.map(ex => `
-          <button type="button" onclick="addExToProgramDay(${phaseIdx}, ${weekNum}, ${dayIdx}, '${ex.id}')" class="w-full text-left p-2.5 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border border-borderSubtle flex items-center gap-3">
-            <div class="w-12 h-12 rounded-lg bg-white overflow-hidden shrink-0 flex items-center justify-center">
-              ${ex.gifUrl ? `<img referrerpolicy="no-referrer" src="${ex.gifUrl}" class="w-full h-full object-contain" />` : `<span class="text-xs text-gray-800 font-bold">GIF</span>`}
-            </div>
-            <div class="flex-1">
-              <p class="font-bold text-sm text-white">${escapeHtml(ex.name)}</p>
-              <p class="text-xs text-gray-400">${escapeHtml(ex.primaryMuscle)} · ${escapeHtml(ex.equipment)}</p>
-            </div>
-            <span class="text-xs font-bold text-accent">+ Adicionar</span>
-          </button>
-        `).join('')}
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+        <div><label class="text-[10px] text-gray-400">Séries</label><input id="pe-sets" type="number" min="1" max="12" value="${item.setsTarget}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+        <div><label class="text-[10px] text-gray-400">Reps Mín</label><input id="pe-rmin" type="number" min="1" max="50" value="${item.repsMin}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+        <div><label class="text-[10px] text-gray-400">Reps Máx</label><input id="pe-rmax" type="number" min="1" max="50" value="${item.repsMax}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+        <div><label class="text-[10px] text-gray-400">Descanso (s)</label><input id="pe-rest" type="number" min="10" max="600" step="5" value="${item.restSeconds}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+        <div><label class="text-[10px] text-gray-400">RIR Alvo</label><input id="pe-rir" type="number" min="0" max="5" value="${item.targetRir ?? 2}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+        <div><label class="text-[10px] text-gray-400">Técnica</label>
+          <select id="pe-tech" class="w-full px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white text-xs">
+            ${techs.map(t => `<option value="${t}" ${(item.technique||'Convencional')===t?'selected':''}>${t}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-borderSubtle">
+        <div class="flex gap-2">
+          <button type="button" onclick="openProgramDaySwapModal(${phaseIdx}, ${weekNum}, ${dayIdx}, ${exIdx})" class="px-3 py-2 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-accent">Trocar Exercício</button>
+          ${dayObj.exercises.length > 1 ? `<button type="button" onclick="removeProgramDayExercise(${phaseIdx}, ${weekNum}, ${dayIdx}, ${exIdx})" class="px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs font-bold text-red-400">Remover</button>` : ''}
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="saveProgramDayExercise(${phaseIdx}, ${weekNum}, ${dayIdx}, ${exIdx}, false)" class="px-3.5 py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-white">Salvar só neste dia</button>
+          <button type="button" onclick="saveProgramDayExercise(${phaseIdx}, ${weekNum}, ${dayIdx}, ${exIdx}, true)" class="px-4 py-2 rounded-xl bg-accent text-gray-950 text-xs font-bold">Salvar em toda a fase</button>
+        </div>
       </div>
     </div>
   `);
+};
+
+window.saveProgramDayExercise = function(phaseIdx, weekNum, dayIdx, exIdx, applyToPhase) {
+  const prog = ensurePeriodizedProgram();
+  const phase = prog.phases[phaseIdx];
+  const item = phase && phase.weeks[weekNum - 1] && phase.weeks[weekNum - 1].days[dayIdx] && phase.weeks[weekNum - 1].days[dayIdx].exercises[exIdx];
+  if (!item) return;
+  const setsTarget = Math.max(1, Math.min(12, Number(document.getElementById('pe-sets').value) || 3));
+  const repsMin = Math.max(1, Number(document.getElementById('pe-rmin').value) || 8);
+  const repsMax = Math.max(repsMin, Number(document.getElementById('pe-rmax').value) || 12);
+  const restSeconds = Math.max(10, Math.min(600, Number(document.getElementById('pe-rest').value) || 60));
+  const targetRir = Math.max(0, Math.min(5, Number(document.getElementById('pe-rir').value) || 2));
+  const technique = document.getElementById('pe-tech').value || 'Convencional';
+  const applyFields = (obj) => {
+    obj.setsTarget = setsTarget;
+    obj.repsMin = repsMin;
+    obj.repsMax = repsMax;
+    obj.restSeconds = restSeconds;
+    obj.targetRir = targetRir;
+    obj.technique = technique;
+  };
+  if (applyToPhase) {
+    const targetExId = item.exerciseId;
+    (phase.weeks || []).forEach(wk => {
+      const d = wk.days && wk.days[dayIdx];
+      if (!d || !Array.isArray(d.exercises)) return;
+      let matched = false;
+      d.exercises.forEach(e => {
+        if (e.exerciseId === targetExId) { applyFields(e); matched = true; }
+      });
+      if (!matched && d.exercises[exIdx]) applyFields(d.exercises[exIdx]);
+    });
+  } else {
+    applyFields(item);
+  }
+  markDirty(); closeModal(); renderApp();
+  showToast(applyToPhase ? 'Exercício atualizado em todas as semanas desta fase!' : 'Exercício atualizado neste dia!', 'success');
+};
+
+window.removeProgramDayExercise = function(phaseIdx, weekNum, dayIdx, exIdx) {
+  const prog = ensurePeriodizedProgram();
+  const dayObj = prog.phases[phaseIdx].weeks[weekNum - 1].days[dayIdx];
+  if (!dayObj || dayObj.exercises.length <= 1) return;
+  dayObj.exercises.splice(exIdx, 1);
+  markDirty(); closeModal(); renderApp();
+  showToast('Exercício removido do dia.', 'info');
 };
 
 window.addExToProgramDay = function(phaseIdx, weekNum, dayIdx, exId) {
@@ -3069,16 +3222,22 @@ function renderPeriodizedProgramView(accentGrad) {
           ${dayObj.exercises.map((item, exIdx) => {
             const ex = getExerciseById(item.exerciseId);
             return `
-              <div class="rounded-2xl bg-surface border border-borderSubtle p-3 flex items-center gap-3.5">
+              <div onclick="openEditProgramDayExerciseModal(${selDay.phaseIdx}, ${selDay.weekNum}, ${selDay.dayIdx}, ${exIdx})" class="rounded-2xl bg-surface hover:border-accent/50 border border-borderSubtle p-3 flex items-center gap-3.5 cursor-pointer transition">
                 <div class="w-20 h-20 rounded-xl bg-white overflow-hidden shrink-0 flex items-center justify-center border border-borderSubtle">
                   ${ex.gifUrl ? `<img referrerpolicy="no-referrer" src="${ex.gifUrl}" alt="${escapeHtml(ex.name)}" class="w-full h-full object-contain" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" /><div class="hidden text-[10px] text-gray-800 font-bold">GIF</div>` : `<div class="text-[10px] text-gray-800 font-bold">GIF</div>`}
                 </div>
                 <div class="flex-1 min-w-0">
                   <p class="font-bold text-sm sm:text-base text-white truncate">${escapeHtml(ex.name)}</p>
-                  <p class="text-xs text-gray-400 mt-0.5">${item.setsTarget} séries · ${item.repsMin}–${item.repsMax} reps · Desc. ${item.restSeconds}s</p>
-                  <span class="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded bg-bgSecondary text-accent">${escapeHtml(ex.primaryMuscle)}</span>
+                  <p class="text-xs text-gray-400 mt-0.5">${item.setsTarget} séries · ${item.repsMin}–${item.repsMax} reps · Desc. ${item.restSeconds}s ${item.technique && item.technique !== 'Convencional' ? '· ' + escapeHtml(item.technique) : ''}</p>
+                  <div class="flex items-center gap-1.5 mt-1">
+                    <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-bgSecondary text-accent">${escapeHtml(ex.primaryMuscle)}</span>
+                    <span class="text-[10px] text-gray-500">Toque para editar</span>
+                  </div>
                 </div>
-                <button type="button" onclick="openProgramDaySwapModal(${selDay.phaseIdx}, ${selDay.weekNum}, ${selDay.dayIdx}, ${exIdx})" class="px-2.5 py-1.5 rounded-lg bg-bgSecondary hover:bg-surfaceElevated border border-borderSubtle text-xs font-semibold text-accent shrink-0">Trocar</button>
+                <div class="flex flex-col sm:flex-row gap-1.5 shrink-0" onclick="event.stopPropagation()">
+                  <button type="button" onclick="openEditProgramDayExerciseModal(${selDay.phaseIdx}, ${selDay.weekNum}, ${selDay.dayIdx}, ${exIdx})" class="px-2.5 py-1.5 rounded-lg bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-semibold text-white">Editar</button>
+                  <button type="button" onclick="openProgramDaySwapModal(${selDay.phaseIdx}, ${selDay.weekNum}, ${selDay.dayIdx}, ${exIdx})" class="px-2.5 py-1.5 rounded-lg bg-bgSecondary hover:bg-surfaceElevated border border-borderSubtle text-xs font-semibold text-accent">Trocar</button>
+                </div>
               </div>
             `;
           }).join('')}
@@ -3566,49 +3725,61 @@ window.addExerciseToDraft = function() {
   renderPlanCategoryExercisePickerModal();
 };
 
-window.renderPlanCategoryExercisePickerModal = function() {
-  const cat = window.__PICKER_CAT || 'Todas';
-  const q = (window.__PICKER_Q || '').toLowerCase().trim();
-  const categories = ['Todas', ...Array.from(new Set(APP_STATE.exercises.map(e => getExercisePhotoCategory(e) || e.primaryMuscle || 'Outros')))];
+window.updatePlanDraftPickerList = function() {
+  const cat = (document.getElementById('draft-picker-cat') || {}).value || 'Todas';
+  const q = ((document.getElementById('draft-picker-q') || {}).value || '').toLowerCase().trim();
+  const listEl = document.getElementById('draft-picker-list');
+  if (!listEl) return;
   const filtered = APP_STATE.exercises.filter(e => {
     const eCat = getExercisePhotoCategory(e) || e.primaryMuscle || 'Outros';
     const matchCat = (cat === 'Todas') || (eCat === cat);
-    const matchQ = !q || e.name.toLowerCase().includes(q) || (e.primaryMuscle || '').toLowerCase().includes(q);
+    const matchQ = !q || e.name.toLowerCase().includes(q) || (e.primaryMuscle || '').toLowerCase().includes(q) || eCat.toLowerCase().includes(q);
     return matchCat && matchQ;
   });
+  listEl.innerHTML = filtered.length ? filtered.map(ex => `
+    <button type="button" onclick="confirmAddPickedExercise('${ex.id}')" class="w-full p-2.5 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border border-borderSubtle flex items-center justify-between gap-2 text-left transition">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-lg bg-white overflow-hidden shrink-0 flex items-center justify-center">
+          ${ex.gifUrl ? `<img referrerpolicy="no-referrer" src="${ex.gifUrl}" class="w-full h-full object-contain" />` : `<span class="text-[10px] text-gray-700 font-bold">EX</span>`}
+        </div>
+        <div class="min-w-0">
+          <p class="text-xs font-bold text-white truncate">${escapeHtml(ex.name)}</p>
+          <p class="text-[10px] text-gray-400">${escapeHtml(ex.primaryMuscle)} · ${escapeHtml(ex.equipment)}</p>
+        </div>
+      </div>
+      <span class="shrink-0 px-2.5 py-1 rounded-lg bg-accent/20 text-accent text-[11px] font-bold">+ Incluir</span>
+    </button>
+  `).join('') : '<p class="text-xs text-gray-400 text-center py-6">Nenhum exercício encontrado nessa categoria.</p>';
+};
+
+window.renderPlanCategoryExercisePickerModal = function() {
+  const categories = ['Todas', ...Array.from(new Set(APP_STATE.exercises.map(e => getExercisePhotoCategory(e) || e.primaryMuscle || 'Outros')))];
+  let defaultCat = 'Todas';
+  const d = window.__PLAN_DRAFT;
+  if (d && d.exercises && d.exercises.length) {
+    const firstEx = getExerciseById(d.exercises[0].exerciseId);
+    const firstCat = getExercisePhotoCategory(firstEx) || firstEx.primaryMuscle;
+    if (firstCat && categories.includes(firstCat)) defaultCat = firstCat;
+  }
   openModal(`
     <div class="space-y-3">
       <div class="flex items-center justify-between">
         <div>
           <h3 class="text-base font-extrabold text-white">Incluir Novo Exercício da Biblioteca</h3>
-          <p class="text-[11px] text-gray-400">Escolha a categoria e selecione o exercício para adicionar ao plano.</p>
+          <p class="text-[11px] text-gray-400">Categoria do treino pré-selecionada — altere para Cardio ou outra se desejar.</p>
         </div>
         <button type="button" onclick="renderPlanEditorModal()" class="px-2.5 py-1.5 rounded-lg bg-surfaceElevated text-xs font-bold text-gray-300">Voltar</button>
       </div>
       <div class="grid sm:grid-cols-2 gap-2">
-        <select onchange="window.__PICKER_CAT=this.value; renderPlanCategoryExercisePickerModal();" class="px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-xs text-white font-semibold">
-          ${categories.map(c => `<option value="${escapeHtml(c)}" ${c === cat ? 'selected' : ''}>Categoria: ${escapeHtml(c)}</option>`).join('')}
+        <select id="draft-picker-cat" onchange="updatePlanDraftPickerList()" class="px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-xs text-white font-semibold">
+          ${categories.map(c => `<option value="${escapeHtml(c)}" ${c === defaultCat ? 'selected' : ''}>Categoria: ${escapeHtml(c)}</option>`).join('')}
         </select>
-        <input type="text" value="${escapeHtml(window.__PICKER_Q || '')}" oninput="window.__PICKER_Q=this.value; renderPlanCategoryExercisePickerModal();" placeholder="Buscar exercício..." class="px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-xs text-white" />
+        <input id="draft-picker-q" type="text" oninput="updatePlanDraftPickerList()" placeholder="Buscar exercício (ex: remada, bike, supino...)" class="px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-xs text-white" />
       </div>
-      <div class="max-h-72 overflow-y-auto space-y-1.5 pr-1">
-        ${filtered.length ? filtered.map(ex => `
-          <button type="button" onclick="confirmAddPickedExercise('${ex.id}')" class="w-full p-2.5 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border border-borderSubtle flex items-center justify-between gap-2 text-left transition">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <div class="w-10 h-10 rounded-lg bg-white overflow-hidden shrink-0 flex items-center justify-center">
-                ${ex.gifUrl ? `<img referrerpolicy="no-referrer" src="${ex.gifUrl}" class="w-full h-full object-contain" />` : `<span class="text-[10px] text-gray-700 font-bold">EX</span>`}
-              </div>
-              <div class="min-w-0">
-                <p class="text-xs font-bold text-white truncate">${escapeHtml(ex.name)}</p>
-                <p class="text-[10px] text-gray-400">${escapeHtml(ex.primaryMuscle)} · ${escapeHtml(ex.equipment)}</p>
-              </div>
-            </div>
-            <span class="shrink-0 px-2.5 py-1 rounded-lg bg-accent/20 text-accent text-[11px] font-bold">+ Incluir</span>
-          </button>
-        `).join('') : '<p class="text-xs text-gray-400 text-center py-6">Nenhum exercício encontrado nessa categoria.</p>'}
-      </div>
+      <div id="draft-picker-list" class="max-h-72 overflow-y-auto space-y-1.5 pr-1"></div>
     </div>
   `);
+  updatePlanDraftPickerList();
 };
 
 window.confirmAddPickedExercise = function(exId) {
@@ -3846,13 +4017,116 @@ window.toggleWakeLockPreference = function() {
   renderApp();
 };
 
-function getWaterReminderPlan() {
-  const targetMl = (APP_STATE.nutrition && APP_STATE.nutrition.targets && APP_STATE.nutrition.targets.waterMl) ? APP_STATE.nutrition.targets.waterMl : 3000;
-  const doses = Math.max(4, Math.min(16, Math.round(targetMl / 300)));
-  const intervalMin = Math.max(40, Math.min(120, Math.round(840 / doses)));
-  const doseMl = Math.round((targetMl / doses) / 50) * 50;
-  return { doses, intervalMin, doseMl, targetMl };
+function ensureReminderConfig() {
+  if (!APP_STATE.nutrition) APP_STATE.nutrition = {};
+  if (!APP_STATE.nutrition.reminders) APP_STATE.nutrition.reminders = {};
+  const r = APP_STATE.nutrition.reminders;
+  if (typeof r.waterEnabled !== 'boolean') r.waterEnabled = true;
+  if (typeof r.proteinEnabled !== 'boolean') r.proteinEnabled = true;
+  if (typeof r.weeklyWeightEnabled !== 'boolean') r.weeklyWeightEnabled = true;
+  if (!r.waterStart) r.waterStart = '07:00';
+  if (!r.waterEnd) r.waterEnd = '22:00';
+  if (!Array.isArray(r.proteinMeals) || !r.proteinMeals.length) {
+    r.proteinMeals = [
+      { id: 'cafe', label: 'Café', time: '09:00' },
+      { id: 'almoco', label: 'Almoço', time: '12:00' },
+      { id: 'lanche', label: 'Lanche', time: '16:00' },
+      { id: 'jantar', label: 'Jantar', time: '20:00' }
+    ];
+  }
+  if (!r.sentProteinToday) r.sentProteinToday = {};
+  return r;
 }
+
+function getWaterReminderPlan() {
+  const r = ensureReminderConfig();
+  const targetMl = (APP_STATE.nutrition && APP_STATE.nutrition.targets && APP_STATE.nutrition.targets.waterMl) ? APP_STATE.nutrition.targets.waterMl : 3000;
+  const [sh, sm] = (r.waterStart || '07:00').split(':').map(Number);
+  const [eh, em] = (r.waterEnd || '22:00').split(':').map(Number);
+  const windowMin = Math.max(120, ((eh * 60 + (em || 0)) - (sh * 60 + (sm || 0))) || 900);
+  const doses = Math.max(4, Math.min(16, Math.round(targetMl / 300)));
+  const autoInterval = Math.max(30, Math.min(180, Math.round(windowMin / doses)));
+  const customInt = Number(r.waterCustomIntervalMin);
+  const intervalMin = (Number.isFinite(customInt) && customInt >= 15) ? customInt : autoInterval;
+  const estDoses = Math.max(1, Math.round(windowMin / intervalMin));
+  const doseMl = Math.round((targetMl / estDoses) / 50) * 50;
+  return { doses: estDoses, intervalMin, autoInterval, doseMl, targetMl, waterStart: r.waterStart, waterEnd: r.waterEnd, isCustom: Number.isFinite(customInt) && customInt >= 15 };
+}
+
+function getWeeklyWeightCheckinStatus() {
+  const hist = (APP_STATE.bodyProfile && Array.isArray(APP_STATE.bodyProfile.history)) ? APP_STATE.bodyProfile.history : [];
+  if (!hist.length) {
+    return { due: true, never: true, daysSince: null, lastDate: null, msg: 'Registre seu peso inicial para calibrar o déficit semanal e a manutenção do corpo.' };
+  }
+  const last = hist[hist.length - 1];
+  const lastMs = new Date(last.date + 'T00:00:00').getTime();
+  const daysSince = Math.max(0, Math.floor((Date.now() - lastMs) / 86400000));
+  if (daysSince >= 7) {
+    return { due: true, never: false, daysSince, lastDate: last.date, msg: `Faz ${daysSince} dias desde sua última pesagem (${last.date}). Atualize para recalibrar suas metas.` };
+  }
+  return { due: false, never: false, daysSince, lastDate: last.date, msg: `Última pesagem há ${daysSince} dia(s) (${last.date}). Próxima em ${7 - daysSince} dia(s).` };
+}
+
+window.openRemindersConfigModal = function() {
+  const r = ensureReminderConfig();
+  const wp = getWaterReminderPlan();
+  openModal(`
+    <div class="space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">⏰ Configurar Horários dos Lembretes</h3>
+        <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle space-y-2.5 text-xs">
+        <p class="font-bold text-sky-300 uppercase text-[11px]">💧 Lembrete de Água</p>
+        <div class="grid grid-cols-3 gap-2">
+          <div><label class="text-[10px] text-gray-400">Início</label><input id="rem-w-start" type="time" value="${r.waterStart}" class="w-full px-2 py-1.5 rounded-lg bg-surface border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Fim</label><input id="rem-w-end" type="time" value="${r.waterEnd}" class="w-full px-2 py-1.5 rounded-lg bg-surface border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Intervalo (min)</label><input id="rem-w-int" type="number" min="15" max="240" placeholder="Auto (${wp.autoInterval})" value="${r.waterCustomIntervalMin || ''}" class="w-full px-2 py-1.5 rounded-lg bg-surface border border-borderSubtle text-white font-mono" /></div>
+        </div>
+        <p class="text-[10px] text-gray-400">Deixe o intervalo em branco para calcular automaticamente pela meta de água (${wp.autoInterval} min).</p>
+      </div>
+
+      <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle space-y-2.5 text-xs">
+        <p class="font-bold text-emerald-300 uppercase text-[11px]">🥩 Horários de Proteína</p>
+        <div class="grid grid-cols-2 gap-2">
+          ${r.proteinMeals.map((pm, i) => `
+            <div class="flex items-center justify-between gap-2 bg-surface px-2.5 py-1.5 rounded-lg border border-borderSubtle">
+              <span class="font-semibold text-gray-200">${escapeHtml(pm.label)}</span>
+              <input id="rem-p-time-${i}" type="time" value="${pm.time}" class="bg-bgSecondary px-2 py-1 rounded text-white font-mono text-xs border border-borderSubtle" />
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <label class="flex items-center justify-between p-3 rounded-xl bg-bgSecondary border border-borderSubtle text-xs cursor-pointer">
+        <span><strong class="text-white">⚖️ Lembrete Semanal de Peso</strong><span class="block text-[10px] text-gray-400">Avisa a cada 7 dias na tela inicial e por notificação</span></span>
+        <input id="rem-weight-en" type="checkbox" ${r.weeklyWeightEnabled ? 'checked' : ''} class="w-4 h-4 accent-sky-500" />
+      </label>
+
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-surfaceElevated text-xs font-bold text-gray-300">Cancelar</button>
+        <button type="button" onclick="saveRemindersConfig()" class="px-4 py-2 rounded-xl bg-accent text-gray-950 text-xs font-bold">Salvar Horários</button>
+      </div>
+    </div>
+  `);
+};
+
+window.saveRemindersConfig = function() {
+  const r = ensureReminderConfig();
+  r.waterStart = document.getElementById('rem-w-start').value || '07:00';
+  r.waterEnd = document.getElementById('rem-w-end').value || '22:00';
+  const rawInt = document.getElementById('rem-w-int').value.trim();
+  r.waterCustomIntervalMin = rawInt ? Math.max(15, Math.min(240, Number(rawInt) || 60)) : null;
+  r.proteinMeals.forEach((pm, i) => {
+    const el = document.getElementById('rem-p-time-' + i);
+    if (el && el.value) pm.time = el.value;
+  });
+  r.weeklyWeightEnabled = Boolean(document.getElementById('rem-weight-en').checked);
+  r.sentProteinToday = {};
+  markDirty(); closeModal(); renderApp();
+  showToast('Horários dos lembretes salvos!', 'success');
+};
 
 function ensureDailyNutritionReset() {
   if (!APP_STATE.nutrition) APP_STATE.nutrition = { targets: { calories: 2200, proteinG: 160, carbsG: 220, fatG: 65, waterMl: 3000 }, waterMlToday: 0, mealsToday: [], recipes: [], shoppingList: [] };
@@ -3936,31 +4210,30 @@ function recordTodayNutritionSnapshot() {
 function checkWaterAndProteinReminders() {
   ensureDailyNutritionReset();
   const n = APP_STATE.nutrition;
-  const rem = n.reminders || {};
+  const rem = ensureReminderConfig();
   const now = new Date();
   const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-  const h = now.getHours();
+  const todayKey = getLocalDateKey();
 
-  // 1. Protein meal reminders: 09:00 Café, 12:00 Almoço, 16:00 Lanche, 20:00 Jantar
+  // 1. Editable protein meal reminders (default 09:00, 12:00, 16:00, 20:00)
   if (rem.proteinEnabled && getNotifPermission() === 'granted') {
-    const mealMap = { '09:00': 'Café da manhã', '12:00': 'Almoço', '16:00': 'Lanche', '20:00': 'Jantar' };
-    if (mealMap[hhmm] && !(rem.sentProteinToday && rem.sentProteinToday[hhmm])) {
-      if (!rem.sentProteinToday) rem.sentProteinToday = {};
-      rem.sentProteinToday[hhmm] = true;
+    const matched = rem.proteinMeals.find(pm => pm.time === hhmm);
+    if (matched && !rem.sentProteinToday[matched.id]) {
+      rem.sentProteinToday[matched.id] = true;
       const protToday = (n.mealsToday || []).reduce((a, m) => a + (Number(m.proteinG) || 0), 0);
       const protLeft = Math.max(0, (n.targets.proteinG || 150) - protToday);
       playProteinSound();
       sendHeroNotification(
-        `🥩 Proteína — ${mealMap[hhmm]} (${hhmm})`,
+        `🥩 Proteína — ${matched.label} (${matched.time})`,
         protLeft > 0 ? `Faltam ${protLeft}g de proteína para bater sua meta de hoje!` : 'Meta de proteína já batida hoje! Mantenha o ritmo.',
-        'hero-protein-' + hhmm
+        'hero-protein-' + matched.id
       );
       autoSaveProfile();
     }
   }
 
-  // 2. Water reminder based on profile target interval (between 07:00 and 22:00)
-  if (rem.waterEnabled && getNotifPermission() === 'granted' && h >= 7 && h <= 22) {
+  // 2. Water reminder within editable start/end window
+  if (rem.waterEnabled && getNotifPermission() === 'granted' && hhmm >= rem.waterStart && hhmm <= rem.waterEnd) {
     const plan = getWaterReminderPlan();
     if ((n.waterMlToday || 0) < (n.targets.waterMl || 3000)) {
       const lastAt = rem.lastWaterReminderAt || 0;
@@ -3975,6 +4248,16 @@ function checkWaterAndProteinReminders() {
         );
         autoSaveProfile();
       }
+    }
+  }
+
+  // 3. Weekly weight check-in notification (1x per day when >= 7 days or first time, after 08:00)
+  if (rem.weeklyWeightEnabled && getNotifPermission() === 'granted' && now.getHours() >= 8 && rem.weeklyWeightLastNotifDate !== todayKey) {
+    const wc = getWeeklyWeightCheckinStatus();
+    if (wc.due) {
+      rem.weeklyWeightLastNotifDate = todayKey;
+      sendHeroNotification('⚖️ Registro Semanal de Peso', wc.msg, 'hero-weekly-weight');
+      autoSaveProfile();
     }
   }
 }
@@ -4875,15 +5158,38 @@ function renderNutritionScreen() {
           `).join('')}
         </div>
       ` : UI_STATE.nutritionSubTab === 'recipes' ? `
-        <div class="grid sm:grid-cols-3 gap-3">
-          ${n.recipes.map(r => `
-            <div class="p-4 rounded-2xl bg-surface border border-borderSubtle space-y-2">
-              <h4 class="font-bold text-sm text-white">${escapeHtml(r.name)}</h4>
-              <p class="text-xs font-mono text-accent">${r.calories} kcal · P ${r.proteinG}g · C ${r.carbsG}g · G ${r.fatG}g</p>
-              <ul class="text-xs text-gray-400 space-y-0.5">${r.ingredients.map(i => `<li>• ${escapeHtml(i)}</li>`).join('')}</ul>
+        ${(() => {
+          const met = calculateBodyMaintenanceMetrics();
+          const bucket = getActiveGoalBucket();
+          const showAll = Boolean(UI_STATE.showAllRecipes);
+          const recs = showAll ? HERO_RECIPES_CATALOG : HERO_RECIPES_CATALOG.filter(r => r.goal === bucket);
+          return `
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-surface border border-accent/30">
+                <div>
+                  <p class="text-xs font-bold text-white">⭐ Cardápio Recomendado para: <span class="text-accent">${escapeHtml(met.goalLabel)}</span></p>
+                  <p class="text-[11px] text-gray-400">Meta diária: ${met.targetCalories} kcal · ${met.targetProteinG}g proteína</p>
+                </div>
+                <button type="button" onclick="UI_STATE.showAllRecipes=!UI_STATE.showAllRecipes; renderApp();" class="px-3 py-1.5 rounded-xl bg-bgSecondary border border-borderSubtle text-xs font-bold text-gray-200">
+                  ${showAll ? 'Mostrar só do meu objetivo' : 'Ver todas (' + HERO_RECIPES_CATALOG.length + ')'}
+                </button>
+              </div>
+              <div class="grid sm:grid-cols-2 gap-3">
+                ${recs.map(r => `
+                  <div class="p-4 rounded-2xl bg-surface border ${r.goal === bucket ? 'border-accent/40' : 'border-borderSubtle'} flex flex-col justify-between space-y-3">
+                    <div class="space-y-1.5">
+                      <span class="inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-accent/15 text-accent">${escapeHtml(r.tag)}</span>
+                      <h4 class="font-bold text-sm text-white">${escapeHtml(r.name)}</h4>
+                      <p class="text-xs font-mono text-accent">${r.calories} kcal · P ${r.proteinG}g · C ${r.carbsG}g · G ${r.fatG}g</p>
+                      <ul class="text-xs text-gray-400 space-y-0.5 pt-1">${r.ingredients.map(i => `<li>• ${escapeHtml(i)}</li>`).join('')}</ul>
+                    </div>
+                    <button type="button" onclick="logRecipeToDiary('${r.id}')" class="w-full py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-white transition">+ Registrar no Diário</button>
+                  </div>
+                `).join('')}
+              </div>
             </div>
-          `).join('')}
-        </div>
+          `;
+        })()}
       ` : `
         <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-2">
           ${n.shoppingList.map((it, i) => `
@@ -4932,69 +5238,483 @@ window.addWater = function(ml) {
 };
 window.removeMeal = function(id) { APP_STATE.nutrition.mealsToday = APP_STATE.nutrition.mealsToday.filter(m => m.id !== id); recordTodayNutritionSnapshot(); markDirty(); renderApp(); };
 
+function getActiveGoalBucket() {
+  const met = calculateBodyMaintenanceMetrics();
+  const mk = met.modeKey || 'cut_light';
+  if (mk.startsWith('cut')) return 'cut';
+  if (mk === 'recomp') return 'recomp';
+  if (mk === 'lean_bulk' || mk === 'bulk_controlled' || mk === 'weight_gain') return 'bulk';
+  return 'maintenance';
+}
+
 const HERO_FOOD_DB = [
-  { id: 'ovo', name: 'Ovo de galinha (1 unidade ~50g)', unit: 'un', cal: 75, p: 6.3, c: 0.6, f: 5.2 },
-  { id: 'frango', name: 'Peito de frango grelhado (100g)', unit: '100g', cal: 159, p: 32.0, c: 0, f: 2.5 },
-  { id: 'patinho', name: 'Carne moída patinho (100g)', unit: '100g', cal: 175, p: 26.0, c: 0, f: 7.3 },
-  { id: 'tilapia', name: 'Tilápia / Peixe grelhado (100g)', unit: '100g', cal: 128, p: 26.0, c: 0, f: 2.7 },
-  { id: 'arroz', name: 'Arroz branco cozido (100g)', unit: '100g', cal: 128, p: 2.5, c: 28.1, f: 0.2 },
-  { id: 'feijao', name: 'Feijão cozido (100g)', unit: '100g', cal: 76, p: 4.8, c: 13.6, f: 0.5 },
-  { id: 'batata_doce', name: 'Batata doce cozida (100g)', unit: '100g', cal: 77, p: 0.6, c: 18.4, f: 0.1 },
-  { id: 'whey', name: 'Whey Protein Concentrado (1 scoop 30g)', unit: 'scoop', cal: 120, p: 24.0, c: 3.0, f: 1.5 },
-  { id: 'aveia', name: 'Aveia em flocos (30g)', unit: 'porção 30g', cal: 117, p: 4.3, c: 17.0, f: 2.2 },
-  { id: 'banana', name: 'Banana prata (1 unidade)', unit: 'un', cal: 89, p: 1.1, c: 22.8, f: 0.3 },
-  { id: 'pao_frances', name: 'Pão francês (1 unidade 50g)', unit: 'un', cal: 150, p: 4.0, c: 29.0, f: 1.6 },
-  { id: 'tapioca', name: 'Goma de tapioca (50g)', unit: 'porção 50g', cal: 120, p: 0, c: 30.0, f: 0 },
-  { id: 'queijo_minas', name: 'Queijo minas frescal (50g)', unit: 'porção 50g', cal: 132, p: 8.7, c: 1.6, f: 10.1 },
-  { id: 'iogurte', name: 'Iogurte natural desnatado (170g)', unit: 'pote', cal: 75, p: 6.5, c: 9.0, f: 0.5 },
-  { id: 'pasta_amendoim', name: 'Pasta de amendoim integral (15g / 1 col.)', unit: 'colher', cal: 90, p: 4.0, c: 3.0, f: 7.5 },
-  { id: 'azeite', name: 'Azeite de oliva extra virgem (10ml / 1 col.)', unit: 'colher', cal: 88, p: 0, c: 0, f: 10.0 }
+  // Proteínas & Carnes (TACO/TBCA por 100g)
+  { id: 'frango_peito', cat: 'Proteínas', goals: ['cut','recomp','bulk','maintenance'], name: 'Peito de frango grelhado', defaultG: 100, cal100: 159, p100: 32.0, c100: 0, f100: 2.5 },
+  { id: 'frango_desfiado', cat: 'Proteínas', goals: ['cut','recomp','maintenance'], name: 'Peito de frango cozido/desfiado', defaultG: 100, cal100: 163, p100: 31.5, c100: 0, f100: 3.2 },
+  { id: 'frango_coxa', cat: 'Proteínas', goals: ['bulk','maintenance','recomp'], name: 'Sobrecoxa de frango sem pele', defaultG: 100, cal100: 177, p100: 26.0, c100: 0, f100: 8.0 },
+  { id: 'peru_peito', cat: 'Proteínas', goals: ['cut','recomp','maintenance'], name: 'Peito de peru assado/fatiado', defaultG: 60, cal100: 112, p100: 22.0, c100: 1.5, f100: 1.8 },
+  { id: 'patinho', cat: 'Proteínas', goals: ['cut','recomp','bulk','maintenance'], name: 'Carne moída patinho', defaultG: 100, cal100: 175, p100: 26.0, c100: 0, f100: 7.3 },
+  { id: 'coxao_mole', cat: 'Proteínas', goals: ['cut','recomp','maintenance'], name: 'Coxão mole grelhado', defaultG: 100, cal100: 192, p100: 30.2, c100: 0, f100: 7.0 },
+  { id: 'lagarto', cat: 'Proteínas', goals: ['cut','recomp','maintenance'], name: 'Lagarto bovino cozido', defaultG: 100, cal100: 198, p100: 32.9, c100: 0, f100: 6.5 },
+  { id: 'musculo', cat: 'Proteínas', goals: ['cut','recomp','maintenance'], name: 'Músculo bovino cozido', defaultG: 100, cal100: 194, p100: 31.2, c100: 0, f100: 6.7 },
+  { id: 'acem', cat: 'Proteínas', goals: ['bulk','maintenance'], name: 'Carne bovina acém cozido', defaultG: 100, cal100: 215, p100: 26.7, c100: 0, f100: 10.9 },
+  { id: 'alcatra', cat: 'Proteínas', goals: ['recomp','bulk','maintenance'], name: 'Alcatra grelhada', defaultG: 100, cal100: 210, p100: 29.0, c100: 0, f100: 10.0 },
+  { id: 'contrafile', cat: 'Proteínas', goals: ['bulk','maintenance'], name: 'Contrafilé grelhado (sem capa)', defaultG: 100, cal100: 194, p100: 32.4, c100: 0, f100: 6.0 },
+  { id: 'file_mignon', cat: 'Proteínas', goals: ['recomp','bulk','maintenance'], name: 'Filé mignon grelhado', defaultG: 100, cal100: 190, p100: 28.0, c100: 0, f100: 8.0 },
+  { id: 'lombo_suino', cat: 'Proteínas', goals: ['recomp','bulk','maintenance'], name: 'Lombo suíno assado', defaultG: 100, cal100: 210, p100: 27.3, c100: 0, f100: 10.5 },
+  { id: 'file_mignon_suino', cat: 'Proteínas', goals: ['cut','recomp','maintenance'], name: 'Filé mignon suíno grelhado', defaultG: 100, cal100: 158, p100: 26.2, c100: 0, f100: 5.2 },
+  { id: 'tilapia', cat: 'Proteínas', goals: ['cut','recomp','maintenance'], name: 'Tilápia grelhada', defaultG: 100, cal100: 128, p100: 26.0, c100: 0, f100: 2.7 },
+  { id: 'merluza', cat: 'Proteínas', goals: ['cut','recomp','maintenance'], name: 'Filé de merluza cozido/assado', defaultG: 100, cal100: 122, p100: 26.6, c100: 0, f100: 0.9 },
+  { id: 'salmao', cat: 'Proteínas', goals: ['bulk','recomp','maintenance'], name: 'Salmão grelhado', defaultG: 100, cal100: 208, p100: 20.4, c100: 0, f100: 13.4 },
+  { id: 'atum_agua', cat: 'Proteínas', goals: ['cut','recomp','maintenance'], name: 'Atum sólido em água (escorrido)', defaultG: 100, cal100: 116, p100: 25.5, c100: 0, f100: 0.8 },
+  { id: 'sardinha', cat: 'Proteínas', goals: ['bulk','recomp','maintenance'], name: 'Sardinha assada/lata escorrida', defaultG: 100, cal100: 185, p100: 24.6, c100: 0, f100: 9.5 },
+  { id: 'camarao', cat: 'Proteínas', goals: ['cut','recomp','maintenance'], name: 'Camarão cozido', defaultG: 100, cal100: 99, p100: 24.0, c100: 0.2, f100: 0.3 },
+  { id: 'tofu', cat: 'Proteínas', goals: ['cut','recomp','maintenance'], name: 'Tofu firme', defaultG: 100, cal100: 76, p100: 8.1, c100: 1.9, f100: 4.8 },
+  { id: 'pts_soja', cat: 'Proteínas', goals: ['cut','recomp','bulk'], name: 'Proteína texturizada de soja (seca)', defaultG: 50, cal100: 330, p100: 50.0, c100: 30.0, f100: 1.0 },
+  // Ovos & Laticínios
+  { id: 'ovo_inteiro', cat: 'Ovos & Laticínios', goals: ['cut','recomp','bulk','maintenance'], name: 'Ovo de galinha inteiro', defaultG: 50, cal100: 150, p100: 12.6, c100: 1.2, f100: 10.4 },
+  { id: 'clara_ovo', cat: 'Ovos & Laticínios', goals: ['cut','recomp'], name: 'Clara de ovo cozida', defaultG: 100, cal100: 52, p100: 11.0, c100: 0.7, f100: 0.2 },
+  { id: 'ovo_codorna', cat: 'Ovos & Laticínios', goals: ['recomp','maintenance'], name: 'Ovo de codorna cozido', defaultG: 50, cal100: 158, p100: 13.1, c100: 0.4, f100: 11.1 },
+  { id: 'queijo_minas', cat: 'Ovos & Laticínios', goals: ['recomp','maintenance'], name: 'Queijo minas frescal', defaultG: 50, cal100: 264, p100: 17.4, c100: 3.2, f100: 20.2 },
+  { id: 'queijo_minas_light', cat: 'Ovos & Laticínios', goals: ['cut','recomp'], name: 'Queijo minas frescal light', defaultG: 50, cal100: 165, p100: 19.5, c100: 2.5, f100: 8.5 },
+  { id: 'cottage', cat: 'Ovos & Laticínios', goals: ['cut','recomp'], name: 'Queijo cottage', defaultG: 50, cal100: 98, p100: 11.1, c100: 3.4, f100: 4.3 },
+  { id: 'ricota', cat: 'Ovos & Laticínios', goals: ['cut','recomp','maintenance'], name: 'Ricota fresca', defaultG: 50, cal100: 140, p100: 12.6, c100: 3.8, f100: 8.1 },
+  { id: 'mussarela', cat: 'Ovos & Laticínios', goals: ['bulk','maintenance'], name: 'Queijo mussarela', defaultG: 30, cal100: 330, p100: 22.6, c100: 3.0, f100: 25.2 },
+  { id: 'requeijao_light', cat: 'Ovos & Laticínios', goals: ['cut','recomp','maintenance'], name: 'Requeijão cremoso light', defaultG: 30, cal100: 180, p100: 10.0, c100: 4.5, f100: 13.5 },
+  { id: 'leite_desnatado', cat: 'Ovos & Laticínios', goals: ['cut','recomp'], name: 'Leite desnatado', defaultG: 200, cal100: 35, p100: 3.4, c100: 5.0, f100: 0.2 },
+  { id: 'leite_semidesnatado', cat: 'Ovos & Laticínios', goals: ['recomp','maintenance'], name: 'Leite semidesnatado', defaultG: 200, cal100: 47, p100: 3.3, c100: 4.9, f100: 1.5 },
+  { id: 'leite_integral', cat: 'Ovos & Laticínios', goals: ['bulk','maintenance'], name: 'Leite integral', defaultG: 200, cal100: 61, p100: 3.2, c100: 4.8, f100: 3.3 },
+  { id: 'iogurte_natural', cat: 'Ovos & Laticínios', goals: ['cut','recomp','maintenance'], name: 'Iogurte natural desnatado', defaultG: 170, cal100: 44, p100: 3.8, c100: 5.3, f100: 0.3 },
+  { id: 'iogurte_grego_zero', cat: 'Ovos & Laticínios', goals: ['cut','recomp'], name: 'Iogurte grego natural zero', defaultG: 100, cal100: 59, p100: 10.0, c100: 3.6, f100: 0.4 },
+  { id: 'iogurte_proteico', cat: 'Ovos & Laticínios', goals: ['cut','recomp','bulk'], name: 'Bebida láctea proteica (15g prot/250ml)', defaultG: 250, cal100: 58, p100: 6.0, c100: 6.5, f100: 0.8 },
+  // Carboidratos & Grãos
+  { id: 'arroz_branco', cat: 'Carboidratos', goals: ['recomp','bulk','maintenance'], name: 'Arroz branco cozido', defaultG: 100, cal100: 128, p100: 2.5, c100: 28.1, f100: 0.2 },
+  { id: 'arroz_integral', cat: 'Carboidratos', goals: ['cut','recomp','maintenance'], name: 'Arroz integral cozido', defaultG: 100, cal100: 124, p100: 2.6, c100: 25.8, f100: 1.0 },
+  { id: 'feijao_carioca', cat: 'Carboidratos', goals: ['cut','recomp','bulk','maintenance'], name: 'Feijão carioca cozido', defaultG: 100, cal100: 76, p100: 4.8, c100: 13.6, f100: 0.5 },
+  { id: 'feijao_preto', cat: 'Carboidratos', goals: ['cut','recomp','bulk','maintenance'], name: 'Feijão preto cozido', defaultG: 100, cal100: 77, p100: 4.5, c100: 14.0, f100: 0.5 },
+  { id: 'lentilha', cat: 'Carboidratos', goals: ['cut','recomp','maintenance'], name: 'Lentilha cozida', defaultG: 100, cal100: 93, p100: 6.3, c100: 16.3, f100: 0.5 },
+  { id: 'grao_bico', cat: 'Carboidratos', goals: ['recomp','bulk','maintenance'], name: 'Grão-de-bico cozido', defaultG: 100, cal100: 164, p100: 8.9, c100: 27.4, f100: 2.6 },
+  { id: 'quinoa', cat: 'Carboidratos', goals: ['cut','recomp','maintenance'], name: 'Quinoa cozida', defaultG: 100, cal100: 120, p100: 4.4, c100: 21.3, f100: 1.9 },
+  { id: 'batata_doce', cat: 'Carboidratos', goals: ['cut','recomp','bulk','maintenance'], name: 'Batata doce cozida', defaultG: 100, cal100: 77, p100: 0.6, c100: 18.4, f100: 0.1 },
+  { id: 'batata_inglesa', cat: 'Carboidratos', goals: ['cut','recomp','maintenance'], name: 'Batata inglesa cozida', defaultG: 100, cal100: 52, p100: 1.2, c100: 11.9, f100: 0.1 },
+  { id: 'abobora_cabotia', cat: 'Carboidratos', goals: ['cut','recomp'], name: 'Abóbora cabotiá cozida', defaultG: 100, cal100: 48, p100: 1.4, c100: 10.8, f100: 0.7 },
+  { id: 'mandioca', cat: 'Carboidratos', goals: ['bulk','recomp','maintenance'], name: 'Mandioca / Aipim cozido', defaultG: 100, cal100: 125, p100: 0.6, c100: 30.1, f100: 0.3 },
+  { id: 'inhame', cat: 'Carboidratos', goals: ['recomp','bulk','maintenance'], name: 'Inhame cozido', defaultG: 100, cal100: 97, p100: 2.0, c100: 23.2, f100: 0.1 },
+  { id: 'macarrao', cat: 'Carboidratos', goals: ['bulk','maintenance'], name: 'Macarrão cozido', defaultG: 100, cal100: 158, p100: 5.8, c100: 30.9, f100: 0.9 },
+  { id: 'macarrao_integral', cat: 'Carboidratos', goals: ['recomp','bulk','maintenance'], name: 'Macarrão integral cozido', defaultG: 100, cal100: 124, p100: 5.3, c100: 26.5, f100: 0.5 },
+  { id: 'cuscuz', cat: 'Carboidratos', goals: ['recomp','bulk','maintenance'], name: 'Cuscuz de milho cozido', defaultG: 100, cal100: 113, p100: 2.2, c100: 25.3, f100: 0.7 },
+  { id: 'tapioca', cat: 'Carboidratos', goals: ['recomp','bulk','maintenance'], name: 'Goma de tapioca hidratada', defaultG: 50, cal100: 240, p100: 0, c100: 60.0, f100: 0 },
+  { id: 'aveia', cat: 'Carboidratos', goals: ['cut','recomp','bulk','maintenance'], name: 'Aveia em flocos', defaultG: 30, cal100: 394, p100: 13.9, c100: 66.6, f100: 8.5 },
+  { id: 'pao_frances', cat: 'Carboidratos', goals: ['bulk','maintenance'], name: 'Pão francês', defaultG: 50, cal100: 300, p100: 8.0, c100: 58.6, f100: 3.1 },
+  { id: 'pao_integral', cat: 'Carboidratos', goals: ['cut','recomp','maintenance'], name: 'Pão de forma integral', defaultG: 50, cal100: 253, p100: 9.4, c100: 49.9, f100: 3.7 },
+  { id: 'wrap_rap10', cat: 'Carboidratos', goals: ['cut','recomp','maintenance'], name: 'Massa tipo wrap / tortilha (1 un ~33g)', defaultG: 33, cal100: 295, p100: 8.2, c100: 50.0, f100: 6.5 },
+  { id: 'biscoito_arroz', cat: 'Carboidratos', goals: ['cut','recomp'], name: 'Biscoito de arroz integral', defaultG: 20, cal100: 385, p100: 8.0, c100: 81.0, f100: 2.5 },
+  { id: 'pipoca_sem_oleo', cat: 'Carboidratos', goals: ['cut','recomp'], name: 'Pipoca estourada sem óleo', defaultG: 30, cal100: 387, p100: 12.9, c100: 77.8, f100: 4.5 },
+  { id: 'granola', cat: 'Carboidratos', goals: ['bulk','maintenance'], name: 'Granola tradicional', defaultG: 40, cal100: 421, p100: 9.5, c100: 71.0, f100: 11.5 },
+  { id: 'mel', cat: 'Carboidratos', goals: ['bulk','recomp'], name: 'Mel de abelha', defaultG: 15, cal100: 309, p100: 0, c100: 84.0, f100: 0 },
+  { id: 'doce_leite', cat: 'Carboidratos', goals: ['bulk'], name: 'Doce de leite (pré-treino)', defaultG: 20, cal100: 306, p100: 5.5, c100: 59.5, f100: 6.0 },
+  // Frutas & Vegetais
+  { id: 'banana', cat: 'Frutas & Vegetais', goals: ['recomp','bulk','maintenance'], name: 'Banana prata', defaultG: 90, cal100: 98, p100: 1.3, c100: 26.0, f100: 0.1 },
+  { id: 'banana_nanica', cat: 'Frutas & Vegetais', goals: ['bulk','recomp'], name: 'Banana nanica', defaultG: 100, cal100: 92, p100: 1.4, c100: 23.8, f100: 0.1 },
+  { id: 'maca', cat: 'Frutas & Vegetais', goals: ['cut','recomp','maintenance'], name: 'Maçã fuji', defaultG: 130, cal100: 56, p100: 0.3, c100: 15.2, f100: 0.2 },
+  { id: 'mamao', cat: 'Frutas & Vegetais', goals: ['cut','recomp','maintenance'], name: 'Mamão papaia', defaultG: 150, cal100: 40, p100: 0.5, c100: 10.4, f100: 0.1 },
+  { id: 'morango', cat: 'Frutas & Vegetais', goals: ['cut','recomp'], name: 'Morango fresco', defaultG: 100, cal100: 30, p100: 0.9, c100: 6.8, f100: 0.3 },
+  { id: 'melancia', cat: 'Frutas & Vegetais', goals: ['cut','recomp'], name: 'Melancia', defaultG: 150, cal100: 33, p100: 0.9, c100: 8.1, f100: 0.1 },
+  { id: 'melao', cat: 'Frutas & Vegetais', goals: ['cut','recomp'], name: 'Melão amarelo', defaultG: 150, cal100: 29, p100: 0.7, c100: 7.5, f100: 0 },
+  { id: 'abacaxi', cat: 'Frutas & Vegetais', goals: ['cut','recomp','maintenance'], name: 'Abacaxi pérola', defaultG: 100, cal100: 48, p100: 0.9, c100: 12.3, f100: 0.1 },
+  { id: 'laranja', cat: 'Frutas & Vegetais', goals: ['cut','recomp','maintenance'], name: 'Laranja pera', defaultG: 140, cal100: 37, p100: 1.0, c100: 8.9, f100: 0.1 },
+  { id: 'kiwi', cat: 'Frutas & Vegetais', goals: ['cut','recomp','maintenance'], name: 'Kiwi', defaultG: 80, cal100: 51, p100: 1.3, c100: 11.5, f100: 0.6 },
+  { id: 'uva', cat: 'Frutas & Vegetais', goals: ['bulk','maintenance'], name: 'Uva sem semente', defaultG: 100, cal100: 69, p100: 0.7, c100: 18.1, f100: 0.2 },
+  { id: 'manga', cat: 'Frutas & Vegetais', goals: ['bulk','recomp','maintenance'], name: 'Manga palmer', defaultG: 150, cal100: 72, p100: 0.4, c100: 19.4, f100: 0.2 },
+  { id: 'abacate', cat: 'Frutas & Vegetais', goals: ['bulk','recomp','maintenance'], name: 'Abacate', defaultG: 100, cal100: 96, p100: 1.2, c100: 6.0, f100: 8.4 },
+  { id: 'acai_polpa', cat: 'Frutas & Vegetais', goals: ['bulk','recomp'], name: 'Polpa de açaí pura (sem açúcar)', defaultG: 100, cal100: 58, p100: 0.8, c100: 6.2, f100: 3.9 },
+  { id: 'brocolis', cat: 'Frutas & Vegetais', goals: ['cut','recomp','maintenance'], name: 'Brócolis cozido', defaultG: 100, cal100: 25, p100: 2.1, c100: 4.4, f100: 0.5 },
+  { id: 'couve_flor', cat: 'Frutas & Vegetais', goals: ['cut','recomp'], name: 'Couve-flor cozida', defaultG: 100, cal100: 19, p100: 1.2, c100: 3.9, f100: 0.3 },
+  { id: 'abobrinha', cat: 'Frutas & Vegetais', goals: ['cut','recomp'], name: 'Abobrinha italiana cozida', defaultG: 100, cal100: 15, p100: 1.1, c100: 3.0, f100: 0.2 },
+  { id: 'espinafre', cat: 'Frutas & Vegetais', goals: ['cut','recomp'], name: 'Espinafre refogado/cozido', defaultG: 100, cal100: 23, p100: 2.9, c100: 3.6, f100: 0.4 },
+  { id: 'cenoura', cat: 'Frutas & Vegetais', goals: ['cut','recomp','maintenance'], name: 'Cenoura cozida', defaultG: 100, cal100: 30, p100: 0.8, c100: 6.7, f100: 0.2 },
+  { id: 'tomate', cat: 'Frutas & Vegetais', goals: ['cut','recomp','maintenance'], name: 'Tomate cru', defaultG: 100, cal100: 15, p100: 1.1, c100: 3.1, f100: 0.2 },
+  { id: 'pepino', cat: 'Frutas & Vegetais', goals: ['cut','recomp'], name: 'Pepino cru', defaultG: 100, cal100: 10, p100: 0.9, c100: 2.0, f100: 0 },
+  { id: 'salada_verde', cat: 'Frutas & Vegetais', goals: ['cut','recomp','maintenance'], name: 'Salada verde (alface/rúcula/tomate)', defaultG: 100, cal100: 18, p100: 1.2, c100: 3.5, f100: 0.2 },
+  // Gorduras & Castanhas
+  { id: 'pasta_amendoim', cat: 'Gorduras & Castanhas', goals: ['bulk','recomp','maintenance'], name: 'Pasta de amendoim integral', defaultG: 15, cal100: 595, p100: 26.5, c100: 19.0, f100: 49.5 },
+  { id: 'azeite', cat: 'Gorduras & Castanhas', goals: ['bulk','recomp','maintenance'], name: 'Azeite de oliva extra virgem', defaultG: 10, cal100: 884, p100: 0, c100: 0, f100: 100.0 },
+  { id: 'castanha_para', cat: 'Gorduras & Castanhas', goals: ['bulk','recomp','maintenance'], name: 'Castanha-do-Pará', defaultG: 15, cal100: 643, p100: 14.5, c100: 15.1, f100: 63.5 },
+  { id: 'castanha_caju', cat: 'Gorduras & Castanhas', goals: ['bulk','maintenance'], name: 'Castanha de caju torrada', defaultG: 20, cal100: 570, p100: 18.5, c100: 29.1, f100: 46.3 },
+  { id: 'amendoas', cat: 'Gorduras & Castanhas', goals: ['bulk','recomp','maintenance'], name: 'Amêndoas torradas', defaultG: 20, cal100: 581, p100: 21.2, c100: 21.6, f100: 49.9 },
+  { id: 'nozes', cat: 'Gorduras & Castanhas', goals: ['bulk','maintenance'], name: 'Nozes', defaultG: 20, cal100: 620, p100: 14.0, c100: 18.4, f100: 59.4 },
+  { id: 'chia', cat: 'Gorduras & Castanhas', goals: ['cut','recomp','maintenance'], name: 'Semente de chia', defaultG: 15, cal100: 486, p100: 16.5, c100: 42.1, f100: 30.7 },
+  { id: 'linhaca', cat: 'Gorduras & Castanhas', goals: ['cut','recomp','maintenance'], name: 'Semente de linhaça', defaultG: 15, cal100: 495, p100: 14.1, c100: 43.3, f100: 32.3 },
+  { id: 'coco_ralado', cat: 'Gorduras & Castanhas', goals: ['bulk'], name: 'Coco ralado sem açúcar', defaultG: 15, cal100: 660, p100: 6.9, c100: 23.7, f100: 64.5 },
+  { id: 'chocolate_70', cat: 'Gorduras & Castanhas', goals: ['recomp','bulk','maintenance'], name: 'Chocolate amargo 70% cacau', defaultG: 20, cal100: 545, p100: 7.8, c100: 45.9, f100: 36.5 },
+  // Suplementos
+  { id: 'whey_conc', cat: 'Suplementos', goals: ['cut','recomp','bulk','maintenance'], name: 'Whey Protein Concentrado', defaultG: 30, cal100: 400, p100: 80.0, c100: 10.0, f100: 5.0 },
+  { id: 'whey_iso', cat: 'Suplementos', goals: ['cut','recomp'], name: 'Whey Protein Isolado', defaultG: 30, cal100: 370, p100: 90.0, c100: 2.0, f100: 1.0 },
+  { id: 'albumina', cat: 'Suplementos', goals: ['cut','recomp'], name: 'Albumina em pó', defaultG: 30, cal100: 365, p100: 80.0, c100: 6.0, f100: 0.5 },
+  { id: 'proteina_vegana', cat: 'Suplementos', goals: ['cut','recomp','bulk'], name: 'Proteína vegana (ervilha/arroz)', defaultG: 30, cal100: 375, p100: 76.0, c100: 8.0, f100: 4.0 },
+  { id: 'hipercalorico', cat: 'Suplementos', goals: ['bulk'], name: 'Hipercalórico padrão', defaultG: 100, cal100: 380, p100: 18.0, c100: 74.0, f100: 1.5 },
+  { id: 'maltodextrina', cat: 'Suplementos', goals: ['bulk'], name: 'Maltodextrina / Dextrose', defaultG: 30, cal100: 380, p100: 0, c100: 95.0, f100: 0 },
+  { id: 'barra_proteina', cat: 'Suplementos', goals: ['recomp','bulk','maintenance'], name: 'Barra de proteína média', defaultG: 45, cal100: 355, p100: 28.0, c100: 38.0, f100: 11.0 },
+  { id: 'pasta_whey', cat: 'Suplementos', goals: ['bulk','recomp'], name: 'Pasta de amendoim com whey', defaultG: 20, cal100: 550, p100: 32.0, c100: 18.0, f100: 39.0 }
 ];
 
-window.applyFoodAutofill = function() {
+const HERO_RECIPES_CATALOG = [
+  // Cut (Perda de Peso)
+  { id: 'rec_cut_1', goal: 'cut', tag: 'Alta Saciedade · Cut', name: 'Omelete de Claras, Espinafre & Cottage', calories: 265, proteinG: 34, carbsG: 8, fatG: 10, ingredients: ['150g clara de ovo + 1 ovo inteiro', '50g queijo cottage', '60g espinafre refogado', 'Tempero natural a gosto'] },
+  { id: 'rec_cut_2', goal: 'cut', tag: 'Almoço Magro · Cut', name: 'Filé de Tilápia com Purê de Abóbora e Brócolis', calories: 330, proteinG: 44, carbsG: 25, fatG: 6, ingredients: ['160g tilápia grelhada', '150g abóbora cabotiá cozida', '100g brócolis no vapor', 'Limão e ervas'] },
+  { id: 'rec_cut_3', goal: 'cut', tag: 'Lanche Proteico · Cut', name: 'Bowl Grego Zero com Morango e Whey Isolado', calories: 225, proteinG: 38, carbsG: 14, fatG: 1, ingredients: ['100g iogurte grego natural zero', '30g whey protein isolado', '100g morangos picados', '10g semente de chia'] },
+  { id: 'rec_cut_4', goal: 'cut', tag: 'Jantar Leve · Cut', name: 'Frango Desfiado com Batata Inglesa e Salada', calories: 345, proteinG: 49, carbsG: 27, fatG: 5, ingredients: ['150g peito de frango desfiado', '180g batata inglesa cozida', '120g salada verde (alface/rúcula/tomate)'] },
+  // Recomposição
+  { id: 'rec_rec_1', goal: 'recomp', tag: 'Café Proteico · Recomp', name: 'Panqueca de Aveia, 2 Ovos e Banana', calories: 385, proteinG: 22, carbsG: 46, fatG: 12, ingredients: ['2 ovos inteiros (100g)', '35g aveia em flocos', '90g banana prata amassada', 'Canela a gosto'] },
+  { id: 'rec_rec_2', goal: 'recomp', tag: 'Almoço Equilibrado · Recomp', name: 'Bowl de Patinho Moído, Arroz e Feijão', calories: 495, proteinG: 45, carbsG: 52, fatG: 11, ingredients: ['150g carne moída patinho', '120g arroz branco cozido', '100g feijão carioca', '100g salada verde'] },
+  { id: 'rec_rec_3', goal: 'recomp', tag: 'Pós-Treino · Recomp', name: 'Frango Grelhado com Batata-Doce e Brócolis', calories: 420, proteinG: 50, carbsG: 42, fatG: 5, ingredients: ['150g peito de frango grelhado', '200g batata-doce cozida', '100g brócolis cozido'] },
+  { id: 'rec_rec_4', goal: 'recomp', tag: 'Lanche Rápido · Recomp', name: 'Wrap de Tapioca com Frango e Requeijão Light', calories: 360, proteinG: 36, carbsG: 34, fatG: 8, ingredients: ['50g goma de tapioca', '100g frango desfiado', '30g requeijão light', 'Tomate picado'] },
+  // Ganho de Massa (Bulk / Lean Bulk)
+  { id: 'rec_bulk_1', goal: 'bulk', tag: 'Shake Calórico Limpo · Bulk', name: 'Vitamina Hiperproteica (Whey + Aveia + Amendoim)', calories: 640, proteinG: 44, carbsG: 68, fatG: 21, ingredients: ['30g whey concentrado', '50g aveia em flocos', '100g banana nanica', '25g pasta de amendoim', '250ml leite integral'] },
+  { id: 'rec_bulk_2', goal: 'bulk', tag: 'Almoço Força · Bulk', name: 'Macarrão com Patinho Moído e Azeite Extra Virgem', calories: 695, proteinG: 51, carbsG: 77, fatG: 20, ingredients: ['250g macarrão cozido', '150g carne moída patinho', '10ml azeite extra virgem', 'Molho de tomate caseiro'] },
+  { id: 'rec_bulk_3', goal: 'bulk', tag: 'Prato Anabólico · Bulk', name: 'Alcatra Grelhada com Arroz, Feijão e Abacate', calories: 740, proteinG: 54, carbsG: 74, fatG: 24, ingredients: ['160g alcatra grelhada', '200g arroz branco cozido', '120g feijão preto', '80g abacate'] },
+  { id: 'rec_bulk_4', goal: 'bulk', tag: 'Ceia / Lanche · Bulk', name: 'Mingau de Aveia com Whey e Castanhas', calories: 530, proteinG: 38, carbsG: 50, fatG: 20, ingredients: ['50g aveia em flocos', '30g whey concentrado', '200ml leite integral', '20g amêndoas/castanhas'] },
+  // Manutenção
+  { id: 'rec_man_1', goal: 'maintenance', tag: 'Clássico Equilibrado', name: 'Prato Brasileiro (Arroz, Feijão, Frango e Legumes)', calories: 470, proteinG: 46, carbsG: 54, fatG: 7, ingredients: ['130g peito de frango grelhado', '130g arroz integral', '100g feijão carioca', '100g cenoura e brócolis'] },
+  { id: 'rec_man_2', goal: 'maintenance', tag: 'Lanche Prático', name: 'Sanduíche Integral de Atum com Ricota', calories: 340, proteinG: 35, carbsG: 31, fatG: 7, ingredients: ['2 fatias pão integral (50g)', '100g atum sólido em água', '50g ricota fresca', 'Alface e tomate'] },
+  { id: 'rec_man_3', goal: 'maintenance', tag: 'Ômega-3 · Jantar', name: 'Salmão Grelhado com Mandioca e Salada', calories: 495, proteinG: 32, carbsG: 44, fatG: 21, ingredients: ['150g salmão grelhado', '140g mandioca cozida', '100g salada verde'] },
+  { id: 'rec_man_4', goal: 'maintenance', tag: 'Café da Manhã', name: 'Bowl de Iogurte Natural, Frutas e Granola', calories: 335, proteinG: 14, carbsG: 54, fatG: 7, ingredients: ['170g iogurte natural', '100g mamão + 90g banana', '40g granola tradicional'] }
+];
+
+window.logRecipeToDiary = function(recipeId) {
+  ensureDailyNutritionReset();
+  const r = HERO_RECIPES_CATALOG.find(x => x.id === recipeId);
+  if (!r) return;
+  APP_STATE.nutrition.mealsToday.push({
+    id: 'm_' + Date.now(),
+    time: new Date().toTimeString().slice(0, 5),
+    name: r.name,
+    calories: r.calories,
+    proteinG: r.proteinG,
+    carbsG: r.carbsG,
+    fatG: r.fatG
+  });
+  APP_STATE.gamification.recipesLoggedCount = (Number(APP_STATE.gamification.recipesLoggedCount) || 0) + 1;
+  recordTodayNutritionSnapshot();
+  const { newlyUnlocked } = awardNewBadges();
+  markDirty(); renderApp();
+  if (newlyUnlocked.length > 0) {
+    showToast(`Receita registrada! Conquista: ${newlyUnlocked[0].icon} ${newlyUnlocked[0].title} (+${newlyUnlocked[0].bonusXp} XP)`, 'success');
+  } else {
+    showToast(`"${r.name}" adicionada ao Diário de hoje!`, 'success');
+  }
+};
+
+function getAllFoodLibrary() {
+  const custom = (APP_STATE.nutrition && Array.isArray(APP_STATE.nutrition.customFoods)) ? APP_STATE.nutrition.customFoods : [];
+  return [...custom, ...HERO_FOOD_DB];
+}
+
+window.__FOOD_ONLY_REC = false;
+window.toggleRecommendedFoodFilter = function() {
+  window.__FOOD_ONLY_REC = !window.__FOOD_ONLY_REC;
+  const btn = document.getElementById('btn-food-rec-filter');
+  if (btn) {
+    btn.className = window.__FOOD_ONLY_REC
+      ? 'px-2.5 py-1 rounded-lg bg-accent text-gray-950 text-[11px] font-bold transition'
+      : 'px-2.5 py-1 rounded-lg bg-surface border border-borderSubtle text-gray-300 text-[11px] font-semibold transition';
+  }
+  filterFoodLibrarySelect();
+};
+
+window.filterFoodLibrarySelect = function() {
+  const qEl = document.getElementById('m-food-search');
   const sel = document.getElementById('m-food-select');
-  const qtyEl = document.getElementById('m-food-qty');
-  if (!sel || !sel.value) return;
-  const item = HERO_FOOD_DB.find(x => x.id === sel.value);
+  if (!sel) return;
+  const q = (qEl ? qEl.value : '').toLowerCase().trim();
+  const curVal = sel.value;
+  const bucket = getActiveGoalBucket();
+  const list = getAllFoodLibrary().filter(f => {
+    const matchRec = !window.__FOOD_ONLY_REC || !f.goals || f.goals.includes(bucket);
+    const matchQ = !q || f.name.toLowerCase().includes(q) || (f.cat || '').toLowerCase().includes(q);
+    return matchRec && matchQ;
+  });
+  sel.innerHTML = '<option value="">Selecionar alimento da tabela (' + list.length + ')...</option>' +
+    list.map(f => {
+      const star = (f.goals && f.goals.includes(bucket)) ? '⭐ ' : '';
+      return `<option value="${f.id}" ${f.id === curVal ? 'selected' : ''}>${star}[${escapeHtml(f.cat || 'Geral')}] ${escapeHtml(f.name)} (${f.cal100} kcal/100g)</option>`;
+    }).join('');
+};
+
+window.searchOpenFoodFactsBR = async function() {
+  const qEl = document.getElementById('m-off-query');
+  const box = document.getElementById('m-off-results');
+  const q = (qEl ? qEl.value : '').trim();
+  if (!q || !box) return;
+  box.classList.remove('hidden');
+  box.innerHTML = '<p class="text-[11px] text-sky-300">🔍 Buscando no Open Food Facts (Brasil)...</p>';
+  try {
+    let products = [];
+    if (/^\d{8,14}$/.test(q)) {
+      const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(q)}.json`);
+      const data = await r.json();
+      if (data && data.status === 1 && data.product) products = [data.product];
+    } else {
+      const r = await fetch(`https://br.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=6`);
+      const data = await r.json();
+      products = (data && Array.isArray(data.products)) ? data.products : [];
+    }
+    const valid = products.filter(pr => pr.product_name && pr.nutriments && (pr.nutriments['energy-kcal_100g'] || pr.nutriments['proteins_100g'] !== undefined));
+    if (!valid.length) {
+      box.innerHTML = '<p class="text-[11px] text-amber-300">Nenhum produto encontrado com tabela nutricional completa. Tente outro termo ou use o scanner OCR.</p>';
+      return;
+    }
+    window.__OFF_LAST_RESULTS = valid.map((pr, idx) => ({
+      idx,
+      name: (pr.product_name + (pr.brands ? ' (' + pr.brands.split(',')[0] + ')' : '')).slice(0, 70),
+      cal100: Math.round(Number(pr.nutriments['energy-kcal_100g']) || 0),
+      p100: Number((Number(pr.nutriments['proteins_100g']) || 0).toFixed(1)),
+      c100: Number((Number(pr.nutriments['carbohydrates_100g']) || 0).toFixed(1)),
+      f100: Number((Number(pr.nutriments['fat_100g']) || 0).toFixed(1))
+    }));
+    box.innerHTML = window.__OFF_LAST_RESULTS.map(it => `
+      <button type="button" onclick="applyOffProduct(${it.idx})" class="w-full text-left px-2.5 py-1.5 rounded-lg bg-surface hover:bg-surfaceElevated border border-borderSubtle text-[11px] flex items-center justify-between gap-2">
+        <span class="text-white truncate font-semibold">${escapeHtml(it.name)}</span>
+        <span class="font-mono text-accent shrink-0">${it.cal100} kcal · ${it.p100}g P</span>
+      </button>
+    `).join('');
+  } catch (err) {
+    box.innerHTML = '<p class="text-[11px] text-red-400">Sem conexão com o Open Food Facts no momento. Use a biblioteca offline ou o scanner.</p>';
+  }
+};
+
+window.applyOffProduct = function(idx) {
+  const it = (window.__OFF_LAST_RESULTS || [])[idx];
+  if (!it) return;
+  const grams = Math.max(1, Number(document.getElementById('m-food-grams').value) || 100);
+  const ratio = grams / 100;
+  const cal = Math.round(it.cal100 * ratio);
+  const p = Number((it.p100 * ratio).toFixed(1));
+  const c = Number((it.c100 * ratio).toFixed(1));
+  const f = Number((it.f100 * ratio).toFixed(1));
+  document.getElementById('m-name').value = `${it.name} — ${grams}g (${p}g prot · ${cal} kcal)`;
+  document.getElementById('m-cal').value = cal;
+  document.getElementById('m-p').value = p;
+  document.getElementById('m-c').value = c;
+  document.getElementById('m-f').value = f;
+  const previewEl = document.getElementById('m-food-preview');
+  if (previewEl) previewEl.innerHTML = `<strong class="text-white">${escapeHtml(it.name)}</strong> · <span class="text-sky-300 font-mono">${grams}g</span> · <span class="text-accent font-mono">${p}g prot</span> · <span class="text-amber-300 font-mono">${cal} kcal</span>`;
+  const box = document.getElementById('m-off-results');
+  if (box) box.classList.add('hidden');
+};
+
+window.applyFoodAutofill = function(useDefaultWeight) {
+  const sel = document.getElementById('m-food-select');
+  const gramsEl = document.getElementById('m-food-grams');
+  const previewEl = document.getElementById('m-food-preview');
+  if (!sel || !sel.value) {
+    if (previewEl) previewEl.textContent = '';
+    return;
+  }
+  const item = getAllFoodLibrary().find(x => x.id === sel.value);
   if (!item) return;
-  const qty = Math.max(0.25, Number(qtyEl ? qtyEl.value : 1) || 1);
+  if (useDefaultWeight && gramsEl) gramsEl.value = item.defaultG || 100;
+  const grams = Math.max(1, Number(gramsEl ? gramsEl.value : item.defaultG || 100) || 100);
+  const ratio = grams / 100;
+  const cal = Math.round(item.cal100 * ratio);
+  const p = Number((item.p100 * ratio).toFixed(1));
+  const c = Number((item.c100 * ratio).toFixed(1));
+  const f = Number((item.f100 * ratio).toFixed(1));
   const nameEl = document.getElementById('m-name');
-  if (nameEl) nameEl.value = qty === 1 ? item.name : `${qty}x ${item.name}`;
-  document.getElementById('m-cal').value = Math.round(item.cal * qty);
-  document.getElementById('m-p').value = Math.round(item.p * qty);
-  document.getElementById('m-c').value = Math.round(item.c * qty);
-  document.getElementById('m-f').value = Math.round(item.f * qty);
+  if (nameEl) nameEl.value = `${item.name} — ${grams}g (${p}g prot · ${cal} kcal)`;
+  document.getElementById('m-cal').value = cal;
+  document.getElementById('m-p').value = p;
+  document.getElementById('m-c').value = c;
+  document.getElementById('m-f').value = f;
+  if (previewEl) {
+    previewEl.innerHTML = `<strong class="text-white">${escapeHtml(item.name)}</strong> · <span class="text-sky-300 font-mono">${grams}g</span> · <span class="text-accent font-mono">${p}g prot</span> · <span class="text-amber-300 font-mono">${cal} kcal</span> <span class="text-gray-400">(editável abaixo)</span>`;
+  }
+};
+
+window.saveCurrentToFoodLibrary = function() {
+  const rawName = (document.getElementById('m-name').value || '').split('—')[0].trim();
+  const grams = Math.max(1, Number(document.getElementById('m-food-grams').value) || 100);
+  const cal = Number(document.getElementById('m-cal').value) || 0;
+  const p = Number(document.getElementById('m-p').value) || 0;
+  const c = Number(document.getElementById('m-c').value) || 0;
+  const f = Number(document.getElementById('m-f').value) || 0;
+  if (!rawName || cal <= 0) {
+    showToast('Preencha nome e calorias para salvar na biblioteca.', 'warning');
+    return;
+  }
+  if (!APP_STATE.nutrition.customFoods) APP_STATE.nutrition.customFoods = [];
+  const scale = 100 / grams;
+  APP_STATE.nutrition.customFoods.unshift({
+    id: 'custom_' + Date.now(),
+    cat: 'Meus Alimentos',
+    goals: ['cut','recomp','bulk','maintenance'],
+    name: rawName,
+    defaultG: grams,
+    cal100: Math.round(cal * scale),
+    p100: Number((p * scale).toFixed(1)),
+    c100: Number((c * scale).toFixed(1)),
+    f100: Number((f * scale).toFixed(1))
+  });
+  const { newlyUnlocked } = awardNewBadges();
+  markDirty();
+  filterFoodLibrarySelect();
+  if (newlyUnlocked.length > 0) showToast(`Salvo! Conquista: ${newlyUnlocked[0].icon} ${newlyUnlocked[0].title} (+${newlyUnlocked[0].bonusXp} XP)`, 'success');
+  else showToast(`"${rawName}" salvo na sua biblioteca alimentar!`, 'success');
+};
+
+function loadTesseractCDN() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  return new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    sc.onload = () => resolve(window.Tesseract);
+    sc.onerror = () => reject(new Error('Falha ao carregar motor OCR (verifique a internet).'));
+    document.head.appendChild(sc);
+  });
+}
+
+function parseBrazilianNutritionLabel(rawText) {
+  const txt = (rawText || '').replace(/,/g, '.').replace(/\s+/g, ' ');
+  const grab = (patterns) => {
+    for (const rx of patterns) {
+      const m = txt.match(rx);
+      if (m && m[1]) {
+        const v = parseFloat(m[1]);
+        if (Number.isFinite(v)) return v;
+      }
+    }
+    return null;
+  };
+  const grams = grab([
+    /por[çc][ãa]o[^\d]{0,18}(\d+(?:\.\d+)?)\s*(?:g|ml)/i,
+    /(\d+(?:\.\d+)?)\s*(?:g|ml)\s*\(/i
+  ]) || 100;
+  const kcal = grab([
+    /valor\s*energ[ée]tico[^\d]{0,25}(\d+(?:\.\d+)?)\s*kcal/i,
+    /(\d+(?:\.\d+)?)\s*kcal/i
+  ]);
+  const prot = grab([/prote[íi]nas?[^\d]{0,20}(\d+(?:\.\d+)?)\s*g?/i]);
+  const carb = grab([/carboidratos?[^\d]{0,20}(\d+(?:\.\d+)?)\s*g?/i]);
+  const fat = grab([
+    /gorduras?\s*totais?[^\d]{0,20}(\d+(?:\.\d+)?)\s*g?/i,
+    /gorduras?[^\d]{0,15}(\d+(?:\.\d+)?)\s*g?/i
+  ]);
+  return { grams, kcal, prot, carb, fat };
+}
+
+window.scanNutritionLabelImage = async function(inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('m-ocr-status');
+  if (statusEl) {
+    statusEl.classList.remove('hidden');
+    statusEl.textContent = '📷 Lendo tabela nutricional da imagem (OCR)... aguarde alguns segundos.';
+  }
+  try {
+    const Tess = await loadTesseractCDN();
+    const res = await Tess.recognize(file, 'por', {
+      logger: (m) => {
+        if (statusEl && m.status === 'recognizing text') {
+          statusEl.textContent = `📷 Lendo rótulo... ${Math.round((m.progress || 0) * 100)}%`;
+        }
+      }
+    });
+    const parsed = parseBrazilianNutritionLabel(res && res.data ? res.data.text : '');
+    const gramsEl = document.getElementById('m-food-grams');
+    if (gramsEl && parsed.grams) gramsEl.value = Math.round(parsed.grams);
+    if (parsed.kcal !== null) document.getElementById('m-cal').value = Math.round(parsed.kcal);
+    if (parsed.prot !== null) document.getElementById('m-p').value = parsed.prot;
+    if (parsed.carb !== null) document.getElementById('m-c').value = parsed.carb;
+    if (parsed.fat !== null) document.getElementById('m-f').value = parsed.fat;
+    const nameEl = document.getElementById('m-name');
+    if (nameEl && !nameEl.value.trim()) {
+      nameEl.value = `Alimento Escaneado — ${Math.round(parsed.grams || 100)}g (${parsed.prot || 0}g prot · ${Math.round(parsed.kcal || 0)} kcal)`;
+    }
+    if (parsed.kcal !== null || parsed.prot !== null) {
+      APP_STATE.gamification.ocrScansCount = (Number(APP_STATE.gamification.ocrScansCount) || 0) + 1;
+      const { newlyUnlocked } = awardNewBadges();
+      markDirty();
+      if (newlyUnlocked.length > 0) {
+        showToast(`Conquista desbloqueada: ${newlyUnlocked[0].icon} ${newlyUnlocked[0].title} (+${newlyUnlocked[0].bonusXp} XP)`, 'success');
+      }
+    }
+    if (statusEl) {
+      statusEl.textContent = (parsed.kcal !== null || parsed.prot !== null)
+        ? '✅ Rótulo lido! Confira ou ajuste os números abaixo antes de salvar.'
+        : '⚠️ Não foi possível identificar todos os números. Aproxime mais a câmera da tabela ou edite manualmente.';
+    }
+  } catch (err) {
+    if (statusEl) statusEl.textContent = '❌ Erro ao escanear: ' + (err.message || 'tente novamente');
+  }
+  inputEl.value = '';
 };
 
 window.openAddMealModal = function() {
+  window.__FOOD_ONLY_REC = false;
+  const list = getAllFoodLibrary();
+  const bucket = getActiveGoalBucket();
+  const met = calculateBodyMaintenanceMetrics();
   openModal(`
     <div class="space-y-3">
       <div class="flex items-center justify-between">
         <h3 class="text-lg font-extrabold text-white">Registrar Refeição</h3>
         <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
-      <div class="p-3 rounded-xl bg-bgSecondary border border-accent/30 space-y-2">
-        <p class="text-[11px] font-bold uppercase text-accent">Preenchimento Automático de Alimentos</p>
+
+      <div class="p-3 rounded-xl bg-bgSecondary border border-accent/30 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-[11px] font-bold uppercase text-accent">Biblioteca TACO/TBCA (${list.length})</p>
+          <div class="flex gap-1.5">
+            <button id="btn-food-rec-filter" type="button" onclick="toggleRecommendedFoodFilter()" class="px-2.5 py-1 rounded-lg bg-surface border border-borderSubtle text-gray-300 text-[11px] font-semibold transition" title="Filtrar para ${escapeHtml(met.goalLabel)}">⭐ Meu Objetivo</button>
+            <label class="px-2.5 py-1 rounded-lg bg-info/20 hover:bg-info/30 border border-info/40 text-info text-[11px] font-bold cursor-pointer flex items-center gap-1">
+              📷 Rótulo
+              <input type="file" accept="image/*" capture="environment" class="hidden" onchange="scanNutritionLabelImage(this)" />
+            </label>
+          </div>
+        </div>
+        <p id="m-ocr-status" class="hidden text-[11px] text-sky-300 bg-surface px-2.5 py-1.5 rounded-lg border border-borderSubtle"></p>
+        <input id="m-food-search" type="text" oninput="filterFoodLibrarySelect()" placeholder="Buscar na tabela offline (ex: ovo, frango, arroz, tilápia, whey...)" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-borderSubtle text-xs text-white" />
         <div class="grid grid-cols-3 gap-2">
-          <select id="m-food-select" onchange="applyFoodAutofill()" class="col-span-2 px-2.5 py-2 rounded-lg bg-surface border border-borderSubtle text-xs text-white">
-            <option value="">Selecionar alimento da lista...</option>
-            ${HERO_FOOD_DB.map(f => `<option value="${f.id}">${escapeHtml(f.name)} (${f.cal} kcal)</option>`).join('')}
+          <select id="m-food-select" onchange="applyFoodAutofill(true)" class="col-span-2 px-2.5 py-2 rounded-lg bg-surface border border-borderSubtle text-xs text-white">
+            <option value="">Selecionar alimento da tabela (${list.length})...</option>
+            ${list.map(f => {
+              const star = (f.goals && f.goals.includes(bucket)) ? '⭐ ' : '';
+              return `<option value="${f.id}">${star}[${escapeHtml(f.cat || 'Geral')}] ${escapeHtml(f.name)} (${f.cal100} kcal/100g)</option>`;
+            }).join('')}
           </select>
-          <input id="m-food-qty" type="number" step="0.5" min="0.5" value="1" oninput="applyFoodAutofill()" class="px-2.5 py-2 rounded-lg bg-surface border border-borderSubtle text-xs text-white font-mono" title="Quantidade de porções" />
+          <div class="relative">
+            <input id="m-food-grams" type="number" step="5" min="1" value="100" oninput="applyFoodAutofill(false)" class="w-full px-2.5 py-2 pr-7 rounded-lg bg-surface border border-borderSubtle text-xs text-white font-mono" title="Peso em gramas" />
+            <span class="absolute right-2.5 top-2 text-[11px] text-gray-400 font-mono">g</span>
+          </div>
+        </div>
+        <p id="m-food-preview" class="text-[11px] text-gray-300"></p>
+
+        <!-- Busca online Open Food Facts Brasil -->
+        <div class="pt-2 border-t border-borderSubtle/60 space-y-1.5">
+          <div class="flex gap-1.5">
+            <input id="m-off-query" type="text" placeholder="Produto de mercado ou código de barras (Open Food Facts BR)" class="flex-1 px-2.5 py-1.5 rounded-lg bg-surface border border-borderSubtle text-[11px] text-white" />
+            <button type="button" onclick="searchOpenFoodFactsBR()" class="px-2.5 py-1.5 rounded-lg bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-[11px] font-bold text-white">🔍 Buscar</button>
+          </div>
+          <div id="m-off-results" class="hidden space-y-1 max-h-36 overflow-y-auto"></div>
         </div>
       </div>
+
       <div class="space-y-2 text-xs">
-        <input id="m-name" type="text" placeholder="Nome da refeição (ex: 3 ovos + pão)" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white" />
+        <input id="m-name" type="text" placeholder="Alimento selecionado — 100g (prot · kcal)" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white" />
         <div class="grid grid-cols-4 gap-2">
-          <div><label class="text-[10px] text-gray-400">Kcal</label><input id="m-cal" type="number" value="0" class="w-full px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
-          <div><label class="text-[10px] text-gray-400">Prot (g)</label><input id="m-p" type="number" value="0" class="w-full px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
-          <div><label class="text-[10px] text-gray-400">Carb (g)</label><input id="m-c" type="number" value="0" class="w-full px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
-          <div><label class="text-[10px] text-gray-400">Gord (g)</label><input id="m-f" type="number" value="0" class="w-full px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Kcal</label><input id="m-cal" type="number" step="1" value="0" class="w-full px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Prot (g)</label><input id="m-p" type="number" step="0.1" value="0" class="w-full px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Carb (g)</label><input id="m-c" type="number" step="0.1" value="0" class="w-full px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Gord (g)</label><input id="m-f" type="number" step="0.1" value="0" class="w-full px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
         </div>
       </div>
-      <div class="flex justify-end gap-2 pt-2">
-        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-surfaceElevated text-sm text-gray-300">Cancelar</button>
-        <button type="button" onclick="saveNewMeal()" class="px-4 py-2 rounded-xl bg-accent text-gray-950 font-bold text-sm">Salvar</button>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+        <button type="button" onclick="saveCurrentToFoodLibrary()" class="px-3 py-2 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border border-borderSubtle text-xs font-semibold text-accent">+ Salvar na Biblioteca</button>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-surfaceElevated text-sm text-gray-300">Cancelar</button>
+          <button type="button" onclick="saveNewMeal()" class="px-4 py-2 rounded-xl bg-accent text-gray-950 font-bold text-sm">Salvar</button>
+        </div>
       </div>
     </div>
   `);
@@ -5010,6 +5730,14 @@ window.saveNewMeal = function() {
     carbsG: Number((document.getElementById('m-c') || document.getElementById('meal-c')).value) || 0,
     fatG: Number((document.getElementById('m-f') || document.getElementById('meal-g')).value) || 0
   });
+  const selFoodEl = document.getElementById('m-food-select');
+  if (selFoodEl && selFoodEl.value) {
+    const picked = getAllFoodLibrary().find(x => x.id === selFoodEl.value);
+    const bucket = getActiveGoalBucket();
+    if (picked && (!picked.goals || picked.goals.includes(bucket))) {
+      APP_STATE.gamification.recommendedFoodsCount = (Number(APP_STATE.gamification.recommendedFoodsCount) || 0) + 1;
+    }
+  }
   recordTodayNutritionSnapshot();
   const { newlyUnlocked } = awardNewBadges();
   markDirty(); closeModal(); renderApp();
@@ -5336,20 +6064,26 @@ function renderProgressNutritionTab() {
       </div>
 
       <!-- Lembretes Config -->
-      <div class="rounded-2xl bg-surface border border-borderSubtle p-4 grid sm:grid-cols-2 gap-3 text-xs">
-        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-bgSecondary border border-borderSubtle">
-          <div>
-            <p class="font-bold text-white">💧 Lembrete de Água (${wPlan.intervalMin} min)</p>
-            <p class="text-[11px] text-gray-400">Calculado para sua meta de ${(wPlan.targetMl/1000).toFixed(2)}L (~${wPlan.doseMl}ml/aviso)</p>
-          </div>
-          <button type="button" onclick="APP_STATE.nutrition.reminders.waterEnabled=!APP_STATE.nutrition.reminders.waterEnabled; markDirty(); renderApp();" class="px-3 py-1.5 rounded-lg font-bold ${rem.waterEnabled ? 'bg-sky-500/20 text-sky-300' : 'bg-surfaceElevated text-gray-400'}">${rem.waterEnabled ? 'Ativo' : 'Off'}</button>
+      <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-3 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <h4 class="font-bold text-white">⏰ Lembretes de Água, Proteína & Pesagem Semanal</h4>
+          <button type="button" onclick="openRemindersConfigModal()" class="px-3 py-1.5 rounded-lg bg-accent/15 hover:bg-accent/25 border border-accent/30 text-accent font-bold text-[11px]">Editar Horários</button>
         </div>
-        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-bgSecondary border border-borderSubtle">
-          <div>
-            <p class="font-bold text-white">🥩 Lembretes de Proteína</p>
-            <p class="text-[11px] text-gray-400">09:00 Café · 12:00 Almoço · 16:00 Lanche · 20:00 Jantar</p>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-bgSecondary border border-borderSubtle">
+            <div>
+              <p class="font-bold text-white">💧 Água (${wPlan.intervalMin} min · ${wPlan.waterStart}–${wPlan.waterEnd})</p>
+              <p class="text-[11px] text-gray-400">~${wPlan.doseMl}ml/aviso para meta de ${(wPlan.targetMl/1000).toFixed(2)}L</p>
+            </div>
+            <button type="button" onclick="ensureReminderConfig(); APP_STATE.nutrition.reminders.waterEnabled=!APP_STATE.nutrition.reminders.waterEnabled; markDirty(); renderApp();" class="px-3 py-1.5 rounded-lg font-bold ${rem.waterEnabled ? 'bg-sky-500/20 text-sky-300' : 'bg-surfaceElevated text-gray-400'}">${rem.waterEnabled ? 'Ativo' : 'Off'}</button>
           </div>
-          <button type="button" onclick="APP_STATE.nutrition.reminders.proteinEnabled=!APP_STATE.nutrition.reminders.proteinEnabled; markDirty(); renderApp();" class="px-3 py-1.5 rounded-lg font-bold ${rem.proteinEnabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-surfaceElevated text-gray-400'}">${rem.proteinEnabled ? 'Ativo' : 'Off'}</button>
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-bgSecondary border border-borderSubtle">
+            <div>
+              <p class="font-bold text-white">🥩 Proteína por Horário</p>
+              <p class="text-[11px] text-gray-400">${ensureReminderConfig().proteinMeals.map(pm => pm.time + ' ' + pm.label).join(' · ')}</p>
+            </div>
+            <button type="button" onclick="ensureReminderConfig(); APP_STATE.nutrition.reminders.proteinEnabled=!APP_STATE.nutrition.reminders.proteinEnabled; markDirty(); renderApp();" class="px-3 py-1.5 rounded-lg font-bold ${rem.proteinEnabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-surfaceElevated text-gray-400'}">${rem.proteinEnabled ? 'Ativo' : 'Off'}</button>
+          </div>
         </div>
       </div>
 
@@ -5381,6 +6115,36 @@ function renderProgressNutritionTab() {
           <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle"><p class="text-gray-400">Impacto Estimado</p><p class="text-base font-extrabold font-mono text-info mt-0.5">${Number(estFatChangeKg) > 0 ? '+' + estFatChangeKg : estFatChangeKg} kg</p></div>
           <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle"><p class="text-gray-400">Dias na Meta</p><p class="text-base font-extrabold font-mono text-accent mt-0.5">🥩 ${monthProtHits} · 💧 ${monthWaterHits}</p></div>
         </div>
+        ${(() => {
+          const byMonth = {};
+          Object.values(n.dailyHistory || {}).forEach(d => {
+            if (!d.date || ((d.calories || 0) <= 0 && (d.waterMl || 0) <= 0)) return;
+            const mk = d.date.slice(0, 7);
+            if (!byMonth[mk]) byMonth[mk] = [];
+            byMonth[mk].push(d);
+          });
+          const months = Object.keys(byMonth).sort().reverse();
+          if (!months.length) return '<p class="text-xs text-gray-400 pt-1">Os resumos mês a mês aparecerão aqui conforme você registrar sua alimentação e água.</p>';
+          return `
+            <div class="pt-3 border-t border-borderSubtle/70 overflow-x-auto">
+              <p class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">Histórico Mês a Mês</p>
+              <table class="w-full text-xs text-left font-mono">
+                <thead><tr class="text-gray-400 border-b border-borderSubtle"><th class="py-1.5 pr-2">Mês</th><th class="pr-2">Dias</th><th class="pr-2">Média kcal</th><th class="pr-2">Balanço</th><th class="pr-2">Est. kg</th><th>Metas</th></tr></thead>
+                <tbody>
+                  ${months.map(mk => {
+                    const arr = byMonth[mk];
+                    const avg = Math.round(arr.reduce((a, d) => a + (d.calories || 0), 0) / arr.length);
+                    const net = arr.reduce((a, d) => a + ((d.calories || 0) - (d.tdee || met.tdee)), 0);
+                    const kg = (net / 7700).toFixed(2);
+                    const ph = arr.filter(d => (d.proteinG || 0) >= (d.targetProteinG || met.targetProteinG)).length;
+                    const wh = arr.filter(d => (d.waterMl || 0) >= (n.targets.waterMl || 3000)).length;
+                    return `<tr class="border-b border-borderSubtle/40"><td class="py-1.5 pr-2 text-white font-bold">${mk}</td><td class="pr-2">${arr.length}</td><td class="pr-2">${avg}</td><td class="pr-2 ${net <= 0 ? 'text-emerald-400' : 'text-amber-400'}">${net > 0 ? '+' + net : net}</td><td class="pr-2 text-info">${Number(kg) > 0 ? '+' + kg : kg}</td><td class="text-accent">🥩${ph} 💧${wh}</td></tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+        })()}
       </div>
     </div>
   `;
@@ -5880,7 +6644,7 @@ function buildCleanResetState(baseState) {
   const clean = deepClone(baseState || window.INITIAL_DB);
   clean.sessions = [];
   clean.activeSession = null;
-  clean.gamification = { xp: 0, streakDays: 0, unlockedBadges: [], waterGoalDays: [], proteinGoalDays: [], deficitGoalDays: [] };
+  clean.gamification = { xp: 0, streakDays: 0, unlockedBadges: [], waterGoalDays: [], proteinGoalDays: [], deficitGoalDays: [], recipesLoggedCount: 0, recommendedFoodsCount: 0, ocrScansCount: 0 };
   if (clean.bodyProfile) {
     clean.bodyProfile.history = [];
     clean.bodyProfile.photos = [];
