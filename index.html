@@ -2334,14 +2334,123 @@ window.handleGifError = function(img, driveId) {
   }
 };
 
+
+(function registerNewAbdominalExercises() {
+  if (!window.INITIAL_DB || !Array.isArray(window.INITIAL_DB.exercises)) return;
+  const list = window.INITIAL_DB.exercises;
+  const setGif = (id, url) => {
+    const ex = list.find(e => e.id === id);
+    if (ex) { ex.gifUrl = url; ex.photoCategory = 'Abdômen'; }
+  };
+  setGif('ex_prancha', './gifs/abdomen/prancha-abdominal.jpg');
+  setGif('ex_infra_polia', './gifs/abdomen/abdominal-crunch-polia.jpg');
+
+  const newAbs = [
+    { id: 'ex_ab_maquina', name: 'Abdominal na Máquina', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: ['Oblíquos'], equipment: 'Máquina', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/abdominal-maquina.jpg', instructions: 'Flexione o tronco contraindo o abdômen com controle, expirando na descida.' },
+    { id: 'ex_ab_inclinacao_cabo', name: 'Inclinação Lateral no Cabo', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: ['Oblíquos'], equipment: 'Polia', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/inclinacao-lateral-cabo.gif', instructions: 'Incline o tronco lateralmente contra a resistência da polia baixa mantendo o quadril estável.' },
+    { id: 'ex_ab_rotacao_cabo', name: 'Rotação com Cabo (De Cima para Baixo)', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: ['Oblíquos'], equipment: 'Polia', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/rotacao-cabo.gif', instructions: 'Puxe o cabo na diagonal de cima para baixo girando o tronco com foco nos oblíquos.' },
+    { id: 'ex_ab_elevacao_diagonal_cabo', name: 'Elevação Diagonal no Cabo em Pé', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: ['Oblíquos'], equipment: 'Polia', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/elevacao-diagonal-cabo.gif', instructions: 'Com a polia baixa, gire o tronco elevando o cabo na diagonal mantendo o core firme.' },
+    { id: 'ex_ab_lateral', name: 'Abdominal Lateral no Solo', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: ['Oblíquos'], equipment: 'Peso Corporal', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/abdominal-lateral.gif', instructions: 'Deitado de lado, eleve o tronco lateralmente contraindo os oblíquos sem puxar o pescoço.' },
+    { id: 'ex_ab_declinado', name: 'Abdominal Declinado', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: ['Oblíquos'], equipment: 'Banco', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/abdominal-declinado.gif', instructions: 'No banco declinado, flexione o tronco controlando a descida sem perder a tensão abdominal.' },
+    { id: 'ex_ab_cruzado', name: 'Abdominal Cruzado (Bicicleta)', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: ['Oblíquos'], equipment: 'Peso Corporal', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/abdominal-cruzado.gif', instructions: 'Alterne levando o cotovelo em direção ao joelho oposto em movimento controlado.' },
+    { id: 'ex_ab_infra_solo', name: 'Abdominal Infra no Solo', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: [], equipment: 'Peso Corporal', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/abdominal-infra-solo.gif', instructions: 'Eleve o quadril do solo levando os joelhos em direção ao peito, mantendo a lombar protegida.' },
+    { id: 'ex_ab_remador', name: 'Abdominal Remador', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: [], equipment: 'Peso Corporal', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/abdominal-remador.jpg', instructions: 'Estenda braços e pernas e suba abraçando os joelhos de forma coordenada.' },
+    { id: 'ex_ab_tesoura', name: 'Abdominal Tesoura', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: [], equipment: 'Peso Corporal', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/abdominal-tesoura.gif', instructions: 'Alterne a elevação das pernas estendidas mantendo a lombar apoiada no colchonete.' },
+    { id: 'ex_ab_infra_paralelas', name: 'Abdominal Infra nas Paralelas', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: [], equipment: 'Paralelas', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/abdominal-infra-paralelas.gif', instructions: 'Apoiado nas paralelas, eleve as pernas contraindo o abdômen inferior sem balançar o tronco.' },
+    { id: 'ex_ab_polia_ajoelhado', name: 'Abdominal na Polia (Ajoelhado)', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: [], equipment: 'Polia', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/abdominal-na-polia.gif', instructions: 'Ajoelhado com a corda na polia alta, flexione a coluna levando os cotovelos em direção às coxas.' },
+    { id: 'ex_ab_reto', name: 'Abdominal Reto (Supra)', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: [], equipment: 'Peso Corporal', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/abdominal-reto.jpg', instructions: 'Eleve as escápulas do solo contraindo o reto abdominal sem forçar a cervical.' },
+    { id: 'ex_ab_invertido_polia', name: 'Abdominal Invertido na Polia', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: [], equipment: 'Polia', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/abdominal-invertido-polia.gif', instructions: 'Com tornozeleiras presas à polia baixa, puxe os joelhos em direção ao peito elevando levemente o quadril.' },
+    { id: 'ex_ab_prancha_lateral_perna', name: 'Prancha Lateral com Elevação de Perna', primaryMuscle: 'Abdômen', photoCategory: 'Abdômen', secondaryMuscles: ['Oblíquos', 'Glúteos'], equipment: 'Peso Corporal', modality: 'Musculação', pattern: 'core', gifUrl: './gifs/abdomen/prancha-lateral-perna.gif', instructions: 'Mantenha o corpo alinhado em prancha lateral e eleve a perna superior com controle.' }
+  ];
+  newAbs.forEach(item => {
+    if (!list.some(e => e.id === item.id)) list.push(item);
+  });
+})();
+
+function normalizeSearchText(str) {
+  return String(str || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+
+const EXERCISE_SEARCH_SYNONYMS = {
+  bike: ['spinning', 'bicicleta', 'bike', 'cardio'],
+  bicicleta: ['spinning', 'bike', 'bicicleta', 'cardio'],
+  pedalar: ['spinning', 'bike', 'bicicleta'],
+  spinning: ['spinning', 'bike', 'bicicleta', 'cardio'],
+  corrida: ['esteira', 'corrida', 'cardio'],
+  correr: ['esteira', 'corrida', 'cardio'],
+  caminhada: ['esteira', 'caminhada', 'cardio'],
+  esteira: ['esteira', 'corrida', 'caminhada', 'cardio'],
+  cardio: ['cardio', 'esteira', 'spinning', 'bike', 'burpee', 'polichinelo'],
+  cabo: ['polia', 'cabo', 'estacao', 'crossover', 'puxada', 'remada'],
+  cross: ['polia', 'cabo', 'crossover', 'crucifixo'],
+  estacao: ['estacao', 'polia', 'maquina', 'puxada', 'supino'],
+  abs: ['abdomen', 'abdominal', 'prancha', 'core', 'obliquo'],
+  barriga: ['abdomen', 'abdominal', 'prancha', 'core'],
+  core: ['abdomen', 'abdominal', 'prancha', 'core'],
+  obliquo: ['lateral', 'rotacao', 'cruzado', 'diagonal', 'prancha', 'abdomen'],
+  braco: ['biceps', 'triceps', 'rosca', 'antebraco'],
+  bracos: ['biceps', 'triceps', 'rosca', 'antebraco'],
+  perna: ['pernas', 'quadriceps', 'posterior', 'coxa', 'agachamento', 'leg', 'extensora', 'flexora', 'panturrilha'],
+  pernas: ['pernas', 'quadriceps', 'posterior', 'coxa', 'agachamento', 'leg', 'extensora', 'flexora', 'panturrilha'],
+  coxa: ['quadriceps', 'posterior', 'agachamento', 'leg', 'extensora', 'flexora'],
+  bumbum: ['gluteo', 'gluteos', 'elevacao pelvica', 'agachamento', 'stiff', 'afundo'],
+  dorsal: ['costas', 'puxada', 'remada', 'barra fixa', 'pulldown'],
+  peitoral: ['peito', 'supino', 'crucifixo', 'flexao'],
+  deltoide: ['ombro', 'ombros', 'desenvolvimento', 'elevacao'],
+  casa: ['peso corporal', 'solo', 'flexao', 'prancha', 'halter', 'estacao'],
+  solo: ['solo', 'peso corporal', 'prancha', 'flexao', 'abdominal'],
+  chao: ['solo', 'peso corporal', 'prancha', 'flexao', 'abdominal']
+};
+
+function exerciseMatchesSearch(ex, rawQuery) {
+  const qNorm = normalizeSearchText(rawQuery).trim();
+  if (!qNorm) return true;
+  const tokens = qNorm.split(/\s+/).filter(Boolean);
+  const haystack = normalizeSearchText([
+    ex.name,
+    ex.primaryMuscle,
+    (ex.secondaryMuscles || []).join(' '),
+    getExercisePhotoCategory(ex),
+    ex.equipment,
+    ex.modality,
+    (ex.aliases || []).join(' ')
+  ].join(' '));
+
+  return tokens.every(tok => {
+    if (haystack.includes(tok)) return true;
+    const syns = EXERCISE_SEARCH_SYNONYMS[tok];
+    if (syns && syns.some(s => haystack.includes(s))) return true;
+    for (const [key, list] of Object.entries(EXERCISE_SEARCH_SYNONYMS)) {
+      if (tok.length >= 3 && key.startsWith(tok) && list.some(s => haystack.includes(s))) return true;
+    }
+    return false;
+  });
+}
+
+window.openGifZoomModal = function(src, title) {
+  if (!src) return;
+  openModal(`
+    <div class="space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-base font-extrabold text-white truncate">${escapeHtml(title || 'Demonstração do Exercício')}</h3>
+        <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg bg-surfaceElevated text-gray-300 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="rounded-2xl bg-white p-2 flex items-center justify-center overflow-hidden border border-borderSubtle">
+        <img referrerpolicy="no-referrer" src="${src}" alt="${escapeHtml(title || '')}" class="max-h-[72vh] w-auto max-w-full object-contain rounded-xl" />
+      </div>
+      <p class="text-[11px] text-center text-gray-400">Toque fora ou no X para fechar.</p>
+    </div>
+  `);
+};
+
 function renderMovementPreview(ex, sizeClass) {
   const cls = sizeClass || 'h-36';
   if (ex.gifUrl) {
     return `
-      <div class="relative ${cls} w-full rounded-xl bg-bgSecondary border border-borderSubtle overflow-hidden flex items-center justify-center">
+      <div onclick="event.stopPropagation(); openGifZoomModal('${ex.gifUrl}', '${escapeHtml(ex.name).replace(/'/g, "\'")}')" class="relative ${cls} w-full rounded-xl bg-bgSecondary border border-borderSubtle hover:border-accent/60 overflow-hidden flex items-center justify-center cursor-zoom-in transition group" title="Toque para ampliar">
         <img referrerpolicy="no-referrer" loading="lazy" src="${ex.gifUrl}" alt="${escapeHtml(ex.name)}" class="max-h-full max-w-full object-contain" onerror="handleGifError(this, '${ex.driveId || ''}')" />
         <div class="hidden flex-col items-center justify-center text-gray-400 text-xs p-3">${renderSvgAnimation(ex.pattern)}<span>Prévia vetorial</span></div>
-        <span class="absolute bottom-1.5 right-1.5 text-[10px] px-1.5 py-0.5 rounded bg-black/70 text-emerald-400 font-semibold">GIF</span>
+        <span class="absolute bottom-1.5 right-1.5 text-[10px] px-1.5 py-0.5 rounded bg-black/75 text-emerald-400 font-semibold flex items-center gap-1">🔍 Ampliar</span>
       </div>
     `;
   }
@@ -2662,7 +2771,19 @@ function renderHomeScreen() {
       ` : ''}
 
       <!-- 4. CONTADOR DE ÁGUA + SUGESTÃO DE ALIMENTAÇÃO POR HORÁRIO -->
-            <!-- 2b. RESUMO NUTRIÇÃO & MACROS NA PÁGINA INICIAL -->
+            <!-- 2a. EXERCÍCIO AVULSO (COM OCR DE PRINT DE OUTRO APP) -->
+      <section class="rounded-2xl bg-surface border border-borderSubtle p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-info/15 text-info flex items-center justify-center shrink-0"><i data-lucide="activity" class="w-4 h-4"></i></div>
+          <div class="min-w-0">
+            <h3 class="text-sm font-bold text-white">Exercício Avulso ou Print de Outro App</h3>
+            <p class="text-[11px] text-gray-400">Registre atividades extras manualmente ou lendo print de outro app (OCR).</p>
+          </div>
+        </div>
+        <button type="button" onclick="openStandaloneExerciseModal()" class="px-3.5 py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-accent shrink-0">+ Incluir Avulso</button>
+      </section>
+
+      <!-- 2b. RESUMO NUTRIÇÃO & MACROS NA PÁGINA INICIAL -->
       ${(() => {
         const rawT = (nut.mealsToday || []).reduce((a, m) => ({
           cal: a.cal + (Number(m.calories) || 0),
@@ -2942,7 +3063,7 @@ window.updateProgramAddExerciseList = function(phaseIdx, weekNum, dayIdx) {
   const filtered = APP_STATE.exercises.filter(e => {
     const eCat = getExercisePhotoCategory(e) || e.primaryMuscle || 'Outros';
     const matchCat = (cat === 'Todas') || (eCat === cat);
-    const matchQ = !q || e.name.toLowerCase().includes(q) || (e.primaryMuscle || '').toLowerCase().includes(q) || eCat.toLowerCase().includes(q);
+    const matchQ = exerciseMatchesSearch(e, q);
     return matchCat && matchQ;
   });
   listEl.innerHTML = filtered.length ? filtered.map(ex => `
@@ -3023,6 +3144,9 @@ window.openEditProgramDayExerciseModal = function(phaseIdx, weekNum, dayIdx, exI
             ${techs.map(t => `<option value="${t}" ${(item.technique||'Convencional')===t?'selected':''}>${t}</option>`).join('')}
           </select>
         </div>
+        <div class="col-span-2 sm:col-span-3"><label class="text-[10px] text-gray-400">Duração fixa em minutos (opcional — ideal para Cardio, ex: 30)</label>
+          <input id="pe-dur" type="number" min="0" max="300" step="5" value="${Number(item.durationMinutes) || (isCardioExerciseObj(ex) ? 30 : 0)}" placeholder="0 = automático pelas séries" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" />
+        </div>
       </div>
       <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer select-none bg-bgSecondary px-3 py-2 rounded-xl border border-borderSubtle">
         <input id="pe-rest-all" type="checkbox" class="w-4 h-4 accent-sky-500" />
@@ -3054,6 +3178,7 @@ window.saveProgramDayExercise = function(phaseIdx, weekNum, dayIdx, exIdx, apply
   const applyRestAll = Boolean(document.getElementById('pe-rest-all') && document.getElementById('pe-rest-all').checked);
   const targetRir = Math.max(0, Math.min(5, Number(document.getElementById('pe-rir').value) || 2));
   const technique = document.getElementById('pe-tech').value || 'Convencional';
+  const durationMinutes = Math.max(0, Math.min(300, Number(document.getElementById('pe-dur') ? document.getElementById('pe-dur').value : 0) || 0));
   const applyFields = (obj) => {
     obj.setsTarget = setsTarget;
     obj.repsMin = repsMin;
@@ -3061,6 +3186,7 @@ window.saveProgramDayExercise = function(phaseIdx, weekNum, dayIdx, exIdx, apply
     obj.restSeconds = restSeconds;
     obj.targetRir = targetRir;
     obj.technique = technique;
+    obj.durationMinutes = durationMinutes;
   };
   if (applyToPhase) {
     const targetExId = item.exerciseId;
@@ -3098,10 +3224,12 @@ window.addExToProgramDay = function(phaseIdx, weekNum, dayIdx, exId) {
   const prog = ensurePeriodizedProgram();
   const dayObj = prog.phases[phaseIdx].weeks[weekNum - 1].days[dayIdx];
   const ph = prog.phases[phaseIdx];
+  const addedExObj = getExerciseById(exId);
   dayObj.exercises.push({
     exerciseId: exId, setsTarget: 3, repsMin: ph.phaseNumber === 1 ? 12 : ph.phaseNumber === 2 ? 6 : 10,
     repsMax: ph.phaseNumber === 1 ? 15 : ph.phaseNumber === 2 ? 8 : 12,
-    restSeconds: 60, targetRir: 2, technique: 'Convencional', notes: ''
+    restSeconds: 60, durationMinutes: isCardioExerciseObj(addedExObj) ? 30 : 0,
+    targetRir: 2, technique: 'Convencional', notes: ''
   });
   markDirty(); closeModal(); renderApp();
   showToast('Exercício adicionado ao treino do dia!', 'success');
@@ -3238,14 +3366,19 @@ function renderPeriodizedProgramView(accentGrad) {
         <div class="rounded-2xl bg-surface border border-borderSubtle p-5 space-y-4">
           <h2 class="text-xl sm:text-2xl font-extrabold text-white">${escapeHtml(dayObj.focus)}</h2>
           <div class="grid grid-cols-3 gap-3 text-xs">
-            <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle flex items-center gap-2.5">
-              <i data-lucide="clock" class="w-4 h-4 text-accent shrink-0"></i>
-              <div><p class="text-gray-400">Duração</p><p class="font-bold text-white font-mono">${dayObj.estMinutes}-${dayObj.estMinutes+10} min</p></div>
-            </div>
-            <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle flex items-center gap-2.5">
-              <i data-lucide="flame" class="w-4 h-4 text-amber-400 shrink-0"></i>
-              <div><p class="text-gray-400">Calorias</p><p class="font-bold text-white font-mono">${dayObj.estKcal} kcal</p></div>
-            </div>
+            ${(() => {
+              const dStats = calculateDayWorkoutStats(dayObj.exercises);
+              return `
+                <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle flex items-center gap-2.5">
+                  <i data-lucide="clock" class="w-4 h-4 text-accent shrink-0"></i>
+                  <div><p class="text-gray-400">Duração</p><p class="font-bold text-white font-mono">${formatMinutesHuman(dStats.minutes)}</p></div>
+                </div>
+                <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle flex items-center gap-2.5">
+                  <i data-lucide="flame" class="w-4 h-4 text-amber-400 shrink-0"></i>
+                  <div><p class="text-gray-400">Calorias</p><p class="font-bold text-white font-mono">${dStats.kcal} kcal</p></div>
+                </div>
+              `;
+            })()}
             <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle flex items-center gap-2.5">
               <i data-lucide="dumbbell" class="w-4 h-4 text-info shrink-0"></i>
               <div><p class="text-gray-400">Fase</p><p class="font-bold text-white">${escapeHtml(phase.name)}</p></div>
@@ -3272,7 +3405,7 @@ function renderPeriodizedProgramView(accentGrad) {
                 </div>
                 <div class="flex-1 min-w-0">
                   <p class="font-bold text-sm sm:text-base text-white truncate">${escapeHtml(ex.name)}</p>
-                  <p class="text-xs text-gray-400 mt-0.5">${item.setsTarget} séries · ${item.repsMin}–${item.repsMax} reps · Desc. ${item.restSeconds}s ${item.technique && item.technique !== 'Convencional' ? '· ' + escapeHtml(item.technique) : ''}</p>
+                  <p class="text-xs text-gray-400 mt-0.5">${(Number(item.durationMinutes) > 0 || isCardioExerciseObj(ex)) ? formatMinutesHuman(Number(item.durationMinutes) || 30) + ' · Cardio/Tempo fixo' : `${item.setsTarget} séries · ${item.repsMin}–${item.repsMax} reps · Desc. ${item.restSeconds}s`} ${item.technique && item.technique !== 'Convencional' ? '· ' + escapeHtml(item.technique) : ''}</p>
                   <div class="flex items-center gap-1.5 mt-1">
                     <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-bgSecondary text-accent">${escapeHtml(ex.primaryMuscle)}</span>
                     <span class="text-[10px] text-gray-500">Toque para editar</span>
@@ -3777,7 +3910,7 @@ window.updatePlanDraftPickerList = function() {
   const filtered = APP_STATE.exercises.filter(e => {
     const eCat = getExercisePhotoCategory(e) || e.primaryMuscle || 'Outros';
     const matchCat = (cat === 'Todas') || (eCat === cat);
-    const matchQ = !q || e.name.toLowerCase().includes(q) || (e.primaryMuscle || '').toLowerCase().includes(q) || eCat.toLowerCase().includes(q);
+    const matchQ = exerciseMatchesSearch(e, q);
     return matchCat && matchQ;
   });
   listEl.innerHTML = filtered.length ? filtered.map(ex => `
@@ -4112,6 +4245,200 @@ function getWeeklyWeightCheckinStatus() {
   }
   return { due: false, never: false, daysSince, lastDate: last.date, msg: `Última pesagem há ${daysSince} dia(s) (${last.date}). Próxima em ${7 - daysSince} dia(s).` };
 }
+
+function formatMinutesHuman(totalMin) {
+  const m = Math.max(1, Math.round(Number(totalMin) || 0));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return rem === 0 ? `${h}h` : `${h}h ${rem}min`;
+}
+
+function isCardioExerciseObj(ex) {
+  if (!ex) return false;
+  const cat = String(getExercisePhotoCategory(ex) || ex.primaryMuscle || ex.modality || '').toLowerCase();
+  return cat.includes('cardio') || cat.includes('aerób') || cat.includes('spinning') || cat.includes('corrida') || cat.includes('esteira');
+}
+
+function calculateDayWorkoutStats(exercises) {
+  const list = Array.isArray(exercises) ? exercises : [];
+  if (!list.length) return { minutes: 0, kcal: 0 };
+  let totalMin = 0;
+  let totalKcal = 0;
+  list.forEach(item => {
+    const ex = getExerciseById(item.exerciseId);
+    const cardio = isCardioExerciseObj(ex);
+    const customDur = Number(item.durationMinutes);
+    if (customDur > 0 || cardio) {
+      const mins = customDur > 0 ? customDur : 30;
+      totalMin += mins;
+      totalKcal += Math.round(mins * 9.5);
+    } else {
+      const sets = Math.max(1, Number(item.setsTarget) || 3);
+      const rest = Math.max(10, Number(item.restSeconds) || 60);
+      const exMin = ((sets * (45 + rest)) / 60) + 1.5;
+      totalMin += exMin;
+      totalKcal += Math.round(exMin * 6.5);
+    }
+  });
+  return { minutes: Math.round(totalMin), kcal: Math.round(totalKcal) };
+}
+
+function parseWorkoutScreenshotText(rawText) {
+  const txt = (rawText || '').replace(/,/g, '.').replace(/\s+/g, ' ');
+  let minutes = null;
+  const hm = txt.match(/(\d{1,2})\s*h(?:oras?)?\s*(\d{1,2})\s*m/i);
+  if (hm) {
+    minutes = Number(hm[1]) * 60 + Number(hm[2]);
+  } else {
+    const hms = txt.match(/(\d{1,2}):(\d{2}):(\d{2})/);
+    if (hms) {
+      minutes = Number(hms[1]) * 60 + Number(hms[2]) + Math.round(Number(hms[3]) / 60);
+    } else {
+      const minM = txt.match(/(\d{1,3})\s*(?:min|minutos)/i);
+      if (minM) minutes = Number(minM[1]);
+      else {
+        const ms = txt.match(/(\d{1,2}):(\d{2})/);
+        if (ms) minutes = Number(ms[1]);
+      }
+    }
+  }
+  const kcalM = txt.match(/(\d{2,4})\s*(?:kcal|calorias|cal)/i);
+  const kmM = txt.match(/(\d+(?:\.\d+)?)\s*km/i);
+  let name = '';
+  if (/corrida|running|esteira/i.test(txt)) name = 'Corrida (Avulso)';
+  else if (/ciclismo|bike|spinning|pedalada/i.test(txt)) name = 'Ciclismo / Bike (Avulso)';
+  else if (/caminhada|walk/i.test(txt)) name = 'Caminhada (Avulso)';
+  else if (/nata[çc][ãa]o|swim/i.test(txt)) name = 'Natação (Avulso)';
+  else if (/muscula[çc][ãa]o|treino|for[çc]a/i.test(txt)) name = 'Treino de Força (Avulso)';
+  return {
+    name,
+    minutes: minutes && Number.isFinite(minutes) ? minutes : null,
+    kcal: kcalM ? Number(kcalM[1]) : null,
+    km: kmM ? Number(kmM[1]) : null
+  };
+}
+
+window.scanWorkoutScreenshotOCR = async function(inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const st = document.getElementById('sa-ocr-status');
+  if (st) { st.classList.remove('hidden'); st.textContent = '📷 Lendo print do exercício (OCR)... aguarde alguns segundos.'; }
+  try {
+    const Tess = await loadTesseractCDN();
+    const res = await Tess.recognize(file, 'por', {
+      logger: (m) => {
+        if (st && m.status === 'recognizing text') st.textContent = `📷 Lendo print... ${Math.round((m.progress || 0) * 100)}%`;
+      }
+    });
+    const parsed = parseWorkoutScreenshotText(res && res.data ? res.data.text : '');
+    if (parsed.name && !document.getElementById('sa-name').value.trim()) document.getElementById('sa-name').value = parsed.name;
+    if (parsed.minutes) document.getElementById('sa-min').value = parsed.minutes;
+    if (parsed.kcal) document.getElementById('sa-kcal').value = parsed.kcal;
+    if (parsed.km) document.getElementById('sa-km').value = parsed.km;
+    if (st) {
+      st.textContent = (parsed.minutes || parsed.kcal || parsed.km)
+        ? '✅ Dados extraídos do print! Confira ou ajuste abaixo antes de confirmar.'
+        : '⚠️ Não foi possível identificar todos os números no print. Preencha ou ajuste manualmente abaixo.';
+    }
+  } catch (err) {
+    if (st) st.textContent = '❌ Erro ao ler print: ' + (err.message || 'verifique a internet');
+  }
+  inputEl.value = '';
+};
+
+window.openStandaloneExerciseModal = function() {
+  openModal(`
+    <div class="space-y-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <p class="text-[11px] font-bold uppercase text-accent">Registro Livre</p>
+          <h3 class="text-base font-extrabold text-white">+ Incluir Exercício Avulso</h3>
+        </div>
+        <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <div class="p-3 rounded-xl bg-bgSecondary border border-info/30 flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs">
+          <p class="font-bold text-white">📷 Ler Print de Outro App (OCR)</p>
+          <p class="text-[11px] text-gray-400">Envie um print (Strava, Apple Fitness, Samsung Health, etc.) para preencher automático.</p>
+        </div>
+        <label class="px-3 py-1.5 rounded-xl bg-info text-gray-950 font-bold text-xs cursor-pointer shrink-0">
+          Enviar Print
+          <input type="file" accept="image/*" class="hidden" onchange="scanWorkoutScreenshotOCR(this)" />
+        </label>
+      </div>
+      <p id="sa-ocr-status" class="hidden text-[11px] text-sky-300 bg-bgSecondary px-3 py-2 rounded-xl border border-borderSubtle"></p>
+
+      <div class="space-y-2.5 text-xs">
+        <div class="grid sm:grid-cols-2 gap-2">
+          <div><label class="text-[10px] text-gray-400">Nome do Exercício / Atividade</label><input id="sa-name" type="text" placeholder="Ex: Corrida, Bike, Futebol, Supino..." class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white" /></div>
+          <div><label class="text-[10px] text-gray-400">Modalidade</label>
+            <select id="sa-mod" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white">
+              <option value="Cardio">Cardio</option>
+              <option value="Musculação">Musculação</option>
+              <option value="Esporte">Esporte</option>
+              <option value="Outro">Outro</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div><label class="text-[10px] text-gray-400">Duração (min)</label><input id="sa-min" type="number" min="1" max="600" value="30" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Calorias (kcal)</label><input id="sa-kcal" type="number" min="0" max="5000" value="250" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Distância (km)</label><input id="sa-km" type="number" step="0.1" min="0" value="0" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+        </div>
+        <div><label class="text-[10px] text-gray-400">Observações de execução (séries, carga, ritmo...)</label><input id="sa-notes" type="text" placeholder="Opcional" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white" /></div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/35 text-[11px] text-amber-200 leading-relaxed">
+        <strong>⚠️ Atenção:</strong> a inclusão de exercícios avulsos fora do plano estruturado é realizada <strong>por conta e risco do usuário</strong>, podendo alterar o volume semanal e a recuperação planejados na sua periodização.
+      </div>
+
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeModal()" class="px-3.5 py-2 rounded-xl bg-surfaceElevated text-xs font-bold text-gray-300">Cancelar</button>
+        <button type="button" onclick="saveStandaloneExercise()" class="px-4 py-2 rounded-xl bg-accent text-gray-950 text-xs font-bold">Confirmar por minha conta e risco</button>
+      </div>
+    </div>
+  `);
+};
+
+window.saveStandaloneExercise = function() {
+  const name = (document.getElementById('sa-name').value || '').trim() || 'Exercício Avulso';
+  const mod = document.getElementById('sa-mod').value || 'Cardio';
+  const mins = Math.max(1, Math.round(Number(document.getElementById('sa-min').value) || 30));
+  const kcal = Math.max(0, Math.round(Number(document.getElementById('sa-kcal').value) || 0));
+  const km = Math.max(0, Number(document.getElementById('sa-km').value) || 0);
+  const notes = (document.getElementById('sa-notes').value || '').trim();
+  const nowIso = new Date().toISOString();
+  const sess = {
+    id: 'standalone_' + Date.now(),
+    workoutId: 'standalone',
+    workoutName: `${name} (${mod})`,
+    date: getLocalDateKey(),
+    startedAt: new Date(Date.now() - mins * 60000).toISOString(),
+    finishedAt: nowIso,
+    durationSeconds: mins * 60,
+    estimatedKcal: kcal,
+    status: 'completed',
+    standalone: true,
+    notes,
+    exercises: [{
+      exerciseId: mod === 'Cardio' ? 'ex_esteira' : (APP_STATE.exercises[0] ? APP_STATE.exercises[0].id : 'ex_custom'),
+      planConfig: { setsTarget: 1, repsMin: 1, repsMax: 1, restSeconds: 60, durationMinutes: mins },
+      sets: [{ setNumber: 1, weight: km || 0, reps: mins, rir: 2, completed: true }]
+    }]
+  };
+  APP_STATE.sessions.push(sess);
+  APP_STATE.gamification.xp = (Number(APP_STATE.gamification.xp) || 0) + 120;
+  syncNutritionTargetsFromProfile();
+  const { newlyUnlocked } = awardNewBadges();
+  markDirty(); closeModal(); renderApp();
+  if (newlyUnlocked.length > 0) {
+    showToast(`Exercício avulso salvo (${formatMinutesHuman(mins)})! Conquista: ${newlyUnlocked[0].icon} ${newlyUnlocked[0].title}`, 'success');
+  } else {
+    showToast(`Exercício avulso registrado (${formatMinutesHuman(mins)} · ${kcal} kcal)!`, 'success');
+  }
+};
 
 window.openHeroManualModal = function() {
   openModal(`
@@ -5035,7 +5362,7 @@ function renderExercisesScreen() {
     const secCats = getExercisePhotoSecondaryCategories(ex);
     const mOk = activeFilter === 'Todos' || cat === activeFilter || secCats.includes(activeFilter);
     const eOk = !UI_STATE.exerciseEquipFilter || UI_STATE.exerciseEquipFilter === 'Todos' || ex.equipment === UI_STATE.exerciseEquipFilter;
-    const qOk = !q || ex.name.toLowerCase().includes(q) || cat.toLowerCase().includes(q) || (ex.aliases || []).some(a => a.toLowerCase().includes(q));
+    const qOk = exerciseMatchesSearch(ex, q);
     return mOk && eOk && qOk;
   });
 
@@ -5063,7 +5390,7 @@ function renderExercisesScreen() {
       <!-- Search -->
       <div class="relative">
         <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-        <input type="text" placeholder="Pesquisar exercício..." value="${escapeHtml(UI_STATE.exerciseSearch)}" oninput="UI_STATE.exerciseSearch=this.value; renderApp();" class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface border border-borderSubtle text-sm text-white focus:outline-none focus:border-accent" />
+        <input type="text" placeholder="Pesquisar exercício ou aparelho (ex: bike, esteira, polia, abdômen...)" value="${escapeHtml(UI_STATE.exerciseSearch)}" oninput="UI_STATE.exerciseSearch=this.value; renderApp();" class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface border border-borderSubtle text-sm text-white focus:outline-none focus:border-accent" />
       </div>
 
       <!-- Interactive Front/Back Body Map + All 16 Muscle Groups Fatigue Status -->
@@ -7155,6 +7482,7 @@ window.onload = function() {
     } catch (e) {}
   }
 
+  syncExercisesFromInitialDb();
   ensureDailyNutritionReset();
   syncNutritionTargetsFromProfile();
   applyTheme(APP_STATE.user.theme || 'dark');
