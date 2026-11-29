@@ -2835,9 +2835,9 @@ function buildThreePhaseProgram(selectedDays, goal, place) {
   ];
 
   const phasesMeta = [
-    { name: "Resistência", weeks: 4, repsMin: 12, repsMax: 15, sets: 3, rest: 45, level: "Fácil", kcal: 420, offset: 0, desc: "Melhora resistência muscular e condicionamento base." },
-    { name: "Força", weeks: 4, repsMin: 5, repsMax: 8, sets: 4, rest: 120, level: "Intermediário", kcal: 465, offset: 1, desc: "Aumenta força máxima com novos exercícios e cargas maiores." },
-    { name: "Hipertrofia", weeks: 4, repsMin: 8, repsMax: 12, sets: 4, rest: 75, level: "Avançado", kcal: 510, offset: 2, desc: "Maximiza volume muscular com variações inéditas." }
+    { name: "Resistência", weeks: 4, repsMin: 12, repsMax: 15, sets: 3, rest: 60, level: "Fácil", kcal: 420, offset: 0, desc: "Melhora resistência muscular e condicionamento base." },
+    { name: "Força", weeks: 4, repsMin: 5, repsMax: 8, sets: 4, rest: 60, level: "Intermediário", kcal: 465, offset: 1, desc: "Aumenta força máxima com novos exercícios e cargas maiores." },
+    { name: "Hipertrofia", weeks: 4, repsMin: 8, repsMax: 12, sets: 4, rest: 60, level: "Avançado", kcal: 510, offset: 2, desc: "Maximiza volume muscular com variações inéditas." }
   ];
 
   return phasesMeta.map((pm, pIdx) => {
@@ -3016,7 +3016,7 @@ window.openEditProgramDayExerciseModal = function(phaseIdx, weekNum, dayIdx, exI
         <div><label class="text-[10px] text-gray-400">Séries</label><input id="pe-sets" type="number" min="1" max="12" value="${item.setsTarget}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
         <div><label class="text-[10px] text-gray-400">Reps Mín</label><input id="pe-rmin" type="number" min="1" max="50" value="${item.repsMin}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
         <div><label class="text-[10px] text-gray-400">Reps Máx</label><input id="pe-rmax" type="number" min="1" max="50" value="${item.repsMax}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
-        <div><label class="text-[10px] text-gray-400">Descanso (s)</label><input id="pe-rest" type="number" min="10" max="600" step="5" value="${item.restSeconds}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+        <div><label class="text-[10px] text-gray-400">Descanso (padrão 60s)</label><input id="pe-rest" type="number" min="10" max="600" step="5" value="${Number(item.restSeconds) || 60}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
         <div><label class="text-[10px] text-gray-400">RIR Alvo</label><input id="pe-rir" type="number" min="0" max="5" value="${item.targetRir ?? 2}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
         <div><label class="text-[10px] text-gray-400">Técnica</label>
           <select id="pe-tech" class="w-full px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white text-xs">
@@ -3024,6 +3024,10 @@ window.openEditProgramDayExerciseModal = function(phaseIdx, weekNum, dayIdx, exI
           </select>
         </div>
       </div>
+      <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer select-none bg-bgSecondary px-3 py-2 rounded-xl border border-borderSubtle">
+        <input id="pe-rest-all" type="checkbox" class="w-4 h-4 accent-sky-500" />
+        <span>Aplicar este tempo de descanso a <strong>todos os exercícios</strong> do treino</span>
+      </label>
       <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-borderSubtle">
         <div class="flex gap-2">
           <button type="button" onclick="openProgramDaySwapModal(${phaseIdx}, ${weekNum}, ${dayIdx}, ${exIdx})" class="px-3 py-2 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-accent">Trocar Exercício</button>
@@ -3047,6 +3051,7 @@ window.saveProgramDayExercise = function(phaseIdx, weekNum, dayIdx, exIdx, apply
   const repsMin = Math.max(1, Number(document.getElementById('pe-rmin').value) || 8);
   const repsMax = Math.max(repsMin, Number(document.getElementById('pe-rmax').value) || 12);
   const restSeconds = Math.max(10, Math.min(600, Number(document.getElementById('pe-rest').value) || 60));
+  const applyRestAll = Boolean(document.getElementById('pe-rest-all') && document.getElementById('pe-rest-all').checked);
   const targetRir = Math.max(0, Math.min(5, Number(document.getElementById('pe-rir').value) || 2));
   const technique = document.getElementById('pe-tech').value || 'Convencional';
   const applyFields = (obj) => {
@@ -3065,11 +3070,16 @@ window.saveProgramDayExercise = function(phaseIdx, weekNum, dayIdx, exIdx, apply
       let matched = false;
       d.exercises.forEach(e => {
         if (e.exerciseId === targetExId) { applyFields(e); matched = true; }
+        else if (applyRestAll) { e.restSeconds = restSeconds; }
       });
       if (!matched && d.exercises[exIdx]) applyFields(d.exercises[exIdx]);
     });
   } else {
     applyFields(item);
+    if (applyRestAll) {
+      const d = phase.weeks[weekNum - 1].days[dayIdx];
+      if (d && Array.isArray(d.exercises)) d.exercises.forEach(e => { e.restSeconds = restSeconds; });
+    }
   }
   markDirty(); closeModal(); renderApp();
   showToast(applyToPhase ? 'Exercício atualizado em todas as semanas desta fase!' : 'Exercício atualizado neste dia!', 'success');
@@ -3091,7 +3101,7 @@ window.addExToProgramDay = function(phaseIdx, weekNum, dayIdx, exId) {
   dayObj.exercises.push({
     exerciseId: exId, setsTarget: 3, repsMin: ph.phaseNumber === 1 ? 12 : ph.phaseNumber === 2 ? 6 : 10,
     repsMax: ph.phaseNumber === 1 ? 15 : ph.phaseNumber === 2 ? 8 : 12,
-    restSeconds: 75, targetRir: 2, technique: 'Convencional', notes: ''
+    restSeconds: 60, targetRir: 2, technique: 'Convencional', notes: ''
   });
   markDirty(); closeModal(); renderApp();
   showToast('Exercício adicionado ao treino do dia!', 'success');
@@ -3740,7 +3750,7 @@ function renderPlanEditorModal() {
               </div>
               <div><label class="text-[10px] text-gray-400">Séries</label><input type="number" min="1" max="10" value="${item.setsTarget}" onchange="window.__PLAN_DRAFT.exercises[${idx}].setsTarget=Number(this.value)||3" class="w-full px-2 py-1 rounded-lg bg-surface border border-borderSubtle text-white font-mono" /></div>
               <div><label class="text-[10px] text-gray-400">Reps Max</label><input type="number" min="1" max="50" value="${item.repsMax}" onchange="window.__PLAN_DRAFT.exercises[${idx}].repsMax=Number(this.value)||12" class="w-full px-2 py-1 rounded-lg bg-surface border border-borderSubtle text-white font-mono" /></div>
-              <div><label class="text-[10px] text-gray-400">Desc (s)</label><input type="number" min="15" max="300" step="15" value="${item.restSeconds}" onchange="window.__PLAN_DRAFT.exercises[${idx}].restSeconds=Number(this.value)||90" class="w-full px-2 py-1 rounded-lg bg-surface border border-borderSubtle text-white font-mono" /></div>
+              <div><label class="text-[10px] text-gray-400">Desc (s)</label><input type="number" min="10" max="600" step="5" value="${Number(item.restSeconds) || 60}" onchange="window.__PLAN_DRAFT.exercises[${idx}].restSeconds=Number(this.value)||90" class="w-full px-2 py-1 rounded-lg bg-surface border border-borderSubtle text-white font-mono" /></div>
             </div>
           </div>
         `).join('')}
@@ -3824,7 +3834,7 @@ window.confirmAddPickedExercise = function(exId) {
     setsTarget: 3,
     repsMin: 8,
     repsMax: 12,
-    restSeconds: 90,
+    restSeconds: 60,
     targetRir: 2,
     notes: ''
   });
@@ -4530,10 +4540,25 @@ window.setRestTimerSeconds = function(rawVal) {
 window.updateExecRestSeconds = function(exIdx, rawVal) {
   const s = APP_STATE.activeSession;
   if (!s || !s.exercises[exIdx]) return;
-  const secs = Math.max(10, Math.min(600, Math.round(Number(rawVal) || 90)));
+  const secs = Math.max(10, Math.min(600, Math.round(Number(rawVal) || 60)));
   s.exercises[exIdx].planConfig.restSeconds = secs;
+  const inp = document.getElementById('exec-rest-input-' + exIdx);
+  if (inp) inp.value = secs;
   markDirty();
   showToast(`Descanso deste exercício ajustado para ${secs}s.`, 'info');
+};
+
+window.applyRestToAllExecExercises = function(exIdx) {
+  const s = APP_STATE.activeSession;
+  if (!s || !s.exercises[exIdx]) return;
+  const inp = document.getElementById('exec-rest-input-' + exIdx);
+  const secs = Math.max(10, Math.min(600, Math.round(Number(inp ? inp.value : s.exercises[exIdx].planConfig.restSeconds) || 60)));
+  s.exercises.forEach(ex => {
+    if (!ex.planConfig) ex.planConfig = {};
+    ex.planConfig.restSeconds = secs;
+  });
+  markDirty(); renderApp();
+  showToast(`Descanso de ${secs}s aplicado a TODOS os exercícios deste treino!`, 'success');
 };
 
 window.adjustRestTimer = function(d) {
@@ -4777,9 +4802,10 @@ function renderExecutionScreen() {
             <div class="flex flex-wrap items-center gap-2 text-xs text-gray-400">
               <span>Meta: ${cfg.setsTarget}× ${cfg.repsMin}–${cfg.repsMax} reps · RIR ${cfg.targetRir} · Descanso:</span>
               <div class="inline-flex items-center gap-1 bg-bgSecondary border border-borderSubtle rounded-lg px-2 py-0.5">
-                <input type="number" min="10" max="600" step="5" value="${cfg.restSeconds}" onchange="updateExecRestSeconds(${idx}, this.value)" class="w-12 bg-transparent text-accent font-mono font-bold text-xs text-center focus:outline-none" />
+                <input id="exec-rest-input-${idx}" type="number" min="10" max="600" step="5" value="${Number(cfg.restSeconds) || 60}" onchange="updateExecRestSeconds(${idx}, this.value)" class="w-12 bg-transparent text-accent font-mono font-bold text-xs text-center focus:outline-none" />
                 <span class="text-[11px] text-gray-400">s</span>
               </div>
+              <button type="button" onclick="applyRestToAllExecExercises(${idx})" class="px-2 py-0.5 rounded-lg bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-[10px] font-bold text-accent" title="Aplicar este tempo de descanso a todos os exercícios do treino">Aplicar a todos</button>
             </div>
             <p class="text-xs text-info font-semibold">${escapeHtml(sug.title)}</p>
             <div class="flex gap-2 pt-1">
@@ -7060,6 +7086,68 @@ function extractGroupTitle(workoutName, primaryMuscles) {
   return name || 'Treino Completo';
 }
 
+const HERO_SHARE_CAPTIONS = [
+  "A disciplina de hoje constrói a força de amanhã. Mais um treino entregue! 💪🔥",
+  "Constância vence motivação. Hoje foi dia de evoluir! 🏋️⚡",
+  "Sem atalhos, só trabalho duro e progressão de carga. 🔥💪",
+  "Treino concluído! Um passo mais perto da minha melhor versão. 🚀",
+  "A meta não negocia. Mais uma sessão registrada no HERO GYM! 🏆",
+  "Suor de hoje, resultado de amanhã. Seguimos firmes! 💥",
+  "Foco no processo, resultado no espelho. Treino finalizado! ✅",
+  "Dia de superar limites e bater novas metas! ⚡🏋️",
+  "Disciplina é fazer mesmo quando não dá vontade. Pago! 💪",
+  "Cada série conta. Mais um degrau subido hoje! 📈🔥",
+  "Energia renovada e dever cumprido no treino de hoje! 🔋💪",
+  "Não é sobre perfeição, é sobre não parar. Treino feito! 🎯",
+  "Corpo em movimento, mente blindada. Mais um pra conta! 🧠🏋️",
+  "Treino intenso, recuperação inteligente e foco total! 🔥",
+  "Quem planta treino colhe força e saúde. Sessão concluída! 🌱💪",
+  "Hoje a carga subiu e a desculpa ficou em casa! 🏋️‍♂️🔥",
+  "Construindo hábito, força e resistência um dia de cada vez. 🧱",
+  "Mais forte que ontem, preparando o terreno para amanhã! ⚡",
+  "Check-in feito! Rotina em dia e evolução constante. ✅🔥",
+  "A melhor hora do dia: treino entregue com 100% de foco! 💯💪",
+  "Volume entregue, suor garantido e meta cumprida! 🏋️🔥",
+  "Sem pressa, sem pausa: consistência pura no treino! 🚀",
+  "O progresso mora fora da zona de conforto. Pago! 💥",
+  "Treino de hoje finalizado com sucesso — rumo ao próximo nível! 🎮🏆",
+  "Força não vem do que você pode fazer, mas do que você supera. 💪",
+  "Firme no plano, fiel à meta. Mais um treino concluído! 📋✅",
+  "Endorfina liberada e missão cumprida no HERO GYM! ⚡🔥",
+  "Transformando esforço diário em evolução real! 📊🏋️",
+  "Compromisso comigo mesmo renovado hoje. Treino pago! 🤝💪",
+  "Menos desculpas, mais repetições. Seguimos evoluindo! 🔥🏋️"
+];
+
+window.rollShareCaption = function() {
+  const el = document.getElementById('share-caption-text');
+  const cur = el ? el.value : '';
+  let next = cur;
+  for (let i = 0; i < 8 && next === cur; i++) {
+    next = HERO_SHARE_CAPTIONS[Math.floor(Math.random() * HERO_SHARE_CAPTIONS.length)];
+  }
+  SHARE_STATE.caption = next;
+  if (el) el.value = next;
+};
+
+window.copyShareCaption = async function() {
+  const el = document.getElementById('share-caption-text');
+  const txt = (el ? el.value : SHARE_STATE.caption || '').trim();
+  if (!txt) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+    } else if (el) {
+      el.select();
+      document.execCommand('copy');
+    }
+    showToast('Legenda copiada! Agora é só colar na postagem.', 'success');
+  } catch (e) {
+    if (el) { el.select(); try { document.execCommand('copy'); } catch (err) {} }
+    showToast('Legenda selecionada para copiar!', 'info');
+  }
+};
+
 window.openShareWorkoutModal = function(sessionId) {
   let session = null;
   let durationSec = 2940;
@@ -7171,6 +7259,19 @@ window.openShareWorkoutModal = function(sessionId) {
             <input type="checkbox" ${SHARE_STATE.showExerciseList ? 'checked' : ''} onchange="SHARE_STATE.showExerciseList=this.checked; renderShareCardCanvas();" class="rounded accent-amber-500" />
             <span>Mostrar nomes dos exercícios no card</span>
           </label>
+
+          <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-gray-300 font-bold text-[11px] uppercase tracking-wider">Legenda para Postar (não vai na foto)</label>
+              <button type="button" onclick="rollShareCaption()" class="px-2 py-1 rounded-lg bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-amber-300 font-bold text-[11px] flex items-center gap-1 transition" title="Sortear outra frase aleatória">
+                <i data-lucide="dices" class="w-3.5 h-3.5"></i> Outra frase
+              </button>
+            </div>
+            <textarea id="share-caption-text" rows="2" oninput="SHARE_STATE.caption=this.value" class="w-full px-2.5 py-2 rounded-lg bg-surface border border-borderSubtle text-xs text-white resize-none">${escapeHtml(SHARE_STATE.caption = HERO_SHARE_CAPTIONS[Math.floor(Math.random() * HERO_SHARE_CAPTIONS.length)])}</textarea>
+            <button type="button" onclick="copyShareCaption()" class="w-full py-2 rounded-lg bg-accent/15 hover:bg-accent/25 border border-accent/30 text-accent font-bold text-xs flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar Legenda
+            </button>
+          </div>
 
           <div class="pt-2 flex flex-col gap-2">
             <button type="button" onclick="downloadSharePNG()" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-gray-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg hover:opacity-95 transition">
