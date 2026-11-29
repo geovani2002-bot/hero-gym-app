@@ -2417,6 +2417,55 @@ window.reorderProgramDayExercises = function(phaseIdx, weekNum, dayIdx, fromIdx,
   showToast('Ordem dos exercícios salva para todas as semanas desta fase!', 'success');
 };
 
+window.copyProgramDayToNextWeek = function(phaseIdx, weekNum, dayIdx, allRemainingInPhase) {
+  const prog = ensurePeriodizedProgram();
+  const phase = prog.phases && prog.phases[phaseIdx];
+  const srcDay = phase && phase.weeks && phase.weeks[weekNum - 1] && phase.weeks[weekNum - 1].days && phase.weeks[weekNum - 1].days[dayIdx];
+  if (!srcDay) return;
+
+  const cloneDayExercises = () => deepClone(srcDay.exercises || []);
+  let copiedCount = 0;
+
+  if (allRemainingInPhase) {
+    for (let w = weekNum; w < (phase.weeks || []).length; w++) {
+      const tgt = phase.weeks[w] && phase.weeks[w].days && phase.weeks[w].days[dayIdx];
+      if (tgt) {
+        tgt.focus = srcDay.focus;
+        tgt.exercises = cloneDayExercises();
+        copiedCount++;
+      }
+    }
+    if (!copiedCount) {
+      showToast('Você já está na última semana desta fase.', 'info');
+      return;
+    }
+    markDirty(); renderApp();
+    showToast(`Lista de "${srcDay.focus}" copiada para as próximas ${copiedCount} semana(s) da fase!`, 'success');
+    return;
+  }
+
+  // Copy to next week (next week in same phase, or Week 1 of next phase if on last week)
+  let targetDay = null;
+  let targetLabel = '';
+  if (phase.weeks && phase.weeks[weekNum] && phase.weeks[weekNum].days && phase.weeks[weekNum].days[dayIdx]) {
+    targetDay = phase.weeks[weekNum].days[dayIdx];
+    targetLabel = `Semana ${weekNum + 1} (${phase.name})`;
+  } else if (prog.phases && prog.phases[phaseIdx + 1] && prog.phases[phaseIdx + 1].weeks && prog.phases[phaseIdx + 1].weeks[0] && prog.phases[phaseIdx + 1].weeks[0].days && prog.phases[phaseIdx + 1].weeks[0].days[dayIdx]) {
+    targetDay = prog.phases[phaseIdx + 1].weeks[0].days[dayIdx];
+    targetLabel = `Semana 1 (${prog.phases[phaseIdx + 1].name})`;
+  }
+
+  if (!targetDay) {
+    showToast('Esta já é a última semana do programa.', 'info');
+    return;
+  }
+
+  targetDay.focus = srcDay.focus;
+  targetDay.exercises = cloneDayExercises();
+  markDirty(); renderApp();
+  showToast(`Lista de "${srcDay.focus}" copiada para ${targetLabel}!`, 'success');
+};
+
 window.onProgExDragStart = function(ev, phaseIdx, weekNum, dayIdx, exIdx) {
   window.__PROG_DRAG_STATE = { fromIdx: exIdx, phaseIdx, weekNum, dayIdx };
   if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', String(exIdx)); }
@@ -3486,7 +3535,17 @@ function renderPeriodizedProgramView(accentGrad) {
         </div>
 
         <div class="rounded-2xl bg-surface border border-borderSubtle p-5 space-y-4">
-          <h2 class="text-xl sm:text-2xl font-extrabold text-white">${escapeHtml(dayObj.focus)}</h2>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-xl sm:text-2xl font-extrabold text-white">${escapeHtml(dayObj.focus)}</h2>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="copyProgramDayToNextWeek(${selDay.phaseIdx}, ${selDay.weekNum}, ${selDay.dayIdx}, false)" class="px-3 py-1.5 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-accent flex items-center gap-1.5 transition" title="Copiar esta lista de exercícios para a próxima semana">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar p/ Próx. Semana
+              </button>
+              <button type="button" onclick="copyProgramDayToNextWeek(${selDay.phaseIdx}, ${selDay.weekNum}, ${selDay.dayIdx}, true)" class="px-2.5 py-1.5 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border border-borderSubtle text-[11px] font-semibold text-gray-300 transition" title="Replicar para todas as semanas restantes desta fase">
+                Resto da Fase
+              </button>
+            </div>
+          </div>
           <div class="grid grid-cols-3 gap-3 text-xs">
             ${(() => {
               const dStats = calculateDayWorkoutStats(dayObj.exercises);
