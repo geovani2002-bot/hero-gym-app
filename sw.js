@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hero-gym-v3';
+const CACHE_NAME = 'hero-gym-v8';
 const CORE_ASSETS = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 const scheduledTimers = new Map();
 
@@ -10,12 +10,26 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(req, { cache: 'no-store' })
+      .then((res) => {
+        if (res && res.ok && req.url.startsWith(self.location.origin)) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() => caches.match(req))
   );
 });
 
@@ -57,6 +71,22 @@ self.addEventListener('message', (event) => {
       clearTimeout(scheduledTimers.get(tag));
       scheduledTimers.delete(tag);
     }
+  } else if (data.type === 'SHOW_ACTIVE_SESSION_NOTIFICATION' && data.payload) {
+    const p = data.payload;
+    self.registration.showNotification(p.title, {
+      body: p.body,
+      tag: p.tag || 'hero-gym-active-session',
+      icon: p.icon || './icons/icon-192.png',
+      badge: p.badge || './icons/icon-192.png',
+      silent: true,
+      requireInteraction: true,
+      renotify: false
+    }).catch(() => {});
+  } else if (data.type === 'CLOSE_ACTIVE_SESSION_NOTIFICATION') {
+    const tag = data.tag || 'hero-gym-active-session';
+    self.registration.getNotifications({ tag }).then((list) => {
+      list.forEach((n) => n.close());
+    }).catch(() => {});
   }
 });
 
@@ -67,7 +97,7 @@ self.addEventListener('notificationclick', (event) => {
       for (const client of clients) {
         if ('focus' in client) return client.focus();
       }
-      if (self.clients.openWindow) return self.clients.openWindow('./index.html');
+      if (self.clients.openWindow) return self.clients.openWindow('./');
     })
   );
 });
