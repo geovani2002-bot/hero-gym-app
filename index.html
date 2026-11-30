@@ -3941,8 +3941,8 @@ function renderPeriodizedProgramView(accentGrad) {
             const active = idx === prog.activePhaseIndex;
             return `
               <button type="button" onclick="selectProgramPhase(${idx})" class="text-left p-3 rounded-2xl border transition ${active ? `bg-surfaceElevated border-accent shadow` : 'bg-surface border-borderSubtle opacity-80 hover:opacity-100'}">
-                <p class="font-extrabold text-xs sm:text-sm ${active ? 'text-accent' : 'text-white'}">${ph.phaseNumber}: ${ph.name}</p>
-                <p class="text-[11px] text-gray-400 mt-0.5">${ph.durationLabel}</p>
+                <p class="font-extrabold text-xs sm:text-sm ${active ? 'text-accent' : 'text-white'}">${ph.phaseNumber || ('Fase ' + (idx + 1))}: ${ph.name || ''}</p>
+                <p class="text-[11px] text-gray-400 mt-0.5">${ph.durationLabel || ((ph.weeks ? ph.weeks.length : 4) + ' semanas · ' + (ph.level || 'Personalizado'))}</p>
               </button>
             `;
           }).join('')}
@@ -9812,7 +9812,7 @@ window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"
       { name: 'Hipertrofia', weeks: 4, repsMin: 8, repsMax: 12, sets: userLevel === 'Iniciante' ? 3 : 4, rest: 75, level: userLevel, kcal: 510, desc: 'Volume progressivo combinando base e isoladores para máximo ganho muscular.' }
     ];
 
-    const phases = phasesMeta.map((pm) => {
+    const phases = phasesMeta.map((pm, pIdx) => {
       const phaseUsedIds = new Set();
       // Build base week template for this phase so Week 1..4 stays coherent, while each phase has fresh exercises!
       const baseWeekDays = days.map((dayName, dIdx) => {
@@ -9907,7 +9907,7 @@ window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"
           }))
         });
       }
-      return { name: pm.name, description: pm.desc, level: pm.level, weeks };
+      return { phaseNumber: 'Fase ' + (pIdx + 1), name: pm.name, durationLabel: pm.weeks + ' semanas · ' + pm.level, description: pm.desc, level: pm.level, weeks };
     });
 
     APP_STATE.lastAiGeneratedSignatures = Array.from(currentSignatureIds);
@@ -10595,10 +10595,15 @@ window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"
   };
 
   window.filterProgramEditGifGrid = function(q) {
-    const norm = String(q || '').trim().toLowerCase();
+    const normFn = typeof normalizeSearchText === 'function'
+      ? normalizeSearchText
+      : (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const norm = normFn(q).trim();
+    const tokens = norm.split(/\s+/).filter(Boolean);
     document.querySelectorAll('.pe-gif-card').forEach(btn => {
-      const nm = (btn.getAttribute('data-ex-name') || '').toLowerCase();
-      btn.style.display = (!norm || nm.includes(norm)) ? '' : 'none';
+      const nm = normFn(btn.getAttribute('data-ex-name') || '');
+      const ok = tokens.length === 0 || tokens.every(t => nm.includes(t));
+      btn.style.display = ok ? '' : 'none';
     });
   };
 
@@ -11213,6 +11218,21 @@ window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"
       return res;
     };
   }
+})();
+</script>
+<script>
+// === HERO GYM v36: Auto-repair saved periodizedProgram phase labels & accent-free search ===
+(function() {
+  function repairProgramPhaseLabels() {
+    if (typeof APP_STATE !== 'undefined' && APP_STATE && APP_STATE.periodizedProgram && Array.isArray(APP_STATE.periodizedProgram.phases)) {
+      APP_STATE.periodizedProgram.phases.forEach((ph, idx) => {
+        if (!ph) return;
+        if (!ph.phaseNumber) ph.phaseNumber = 'Fase ' + (idx + 1);
+        if (!ph.durationLabel) ph.durationLabel = (ph.weeks ? ph.weeks.length : 4) + ' semanas · ' + (ph.level || 'Personalizado');
+      });
+    }
+  }
+  window.addEventListener('load', function() { setTimeout(repairProgramPhaseLabels, 120); });
 })();
 </script>
 </body>
