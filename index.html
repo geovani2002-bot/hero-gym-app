@@ -10763,5 +10763,457 @@ window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"
   };
 })();
 </script>
+<script>
+// === HERO GYM v35: Unified Min/Sec Time Logic & Smart Clock (Cardio Countdown + Prancha Count-up) ===
+(function() {
+  window.getTargetTimeDetails = function(cur, meta) {
+    const cfg = (cur && cur.planConfig) || {};
+    const isCardio = Boolean(
+      (typeof isCardioExerciseObj === 'function' && isCardioExerciseObj(meta)) ||
+      (meta && meta.primaryMuscle === 'Cardio') ||
+      (typeof getExerciseClassification === 'function' && getExerciseClassification(meta).r === 'Cardio')
+    );
+    const activeSt = (cur && Array.isArray(cur.sets)) ? (cur.sets.find(x => !x.completed) || cur.sets[0]) : null;
+    const mode = cfg.measureMode || (isCardio ? 'cardio' : (typeof getExecExerciseMode === 'function' ? getExecExerciseMode(cur, meta) : 'reps'));
+
+    // Explicit targetMinutes / targetSeconds always take precedence
+    let mins = Number(cfg.targetMinutes);
+    let secs = Number(cfg.targetSeconds);
+    const hasExplicitTime = (Number.isFinite(mins) && mins > 0) || (Number.isFinite(secs) && secs > 0);
+
+    if (hasExplicitTime) {
+      mins = Math.max(0, Math.round(mins || 0));
+      secs = Math.max(0, Math.round(secs || 0));
+    } else if (isCardio) {
+      // For Cardio without explicit targetSeconds, durationMinutes or activeSt.reps represents MINUTES!
+      const rawMin = Number(cfg.durationMinutes) || (activeSt ? Number(activeSt.reps) : 0) || Number(cfg.repsMin) || 20;
+      mins = Math.max(1, Math.round(rawMin));
+      secs = 0;
+    } else if (mode === 'time') {
+      // Timed strength/core (e.g. Prancha): if durationMinutes > 0 use minutes, else activeSt.reps is SECONDS
+      const rawDurMin = Number(cfg.durationMinutes) || 0;
+      if (rawDurMin > 0) {
+        mins = Math.round(rawDurMin);
+        secs = 0;
+      } else {
+        const totalS = Math.max(5, Math.round((activeSt ? Number(activeSt.reps) : 0) || Number(cfg.repsMin) || 45));
+        mins = Math.floor(totalS / 60);
+        secs = totalS % 60;
+      }
+    } else {
+      mins = 0;
+      secs = 0;
+    }
+
+    const totalSec = mins * 60 + secs;
+    return { isCardio, mode, mins, secs, totalSec };
+  };
+
+  // Format execution clock for active work phase:
+  // - Cardio: countdown from targetTotalSec -> 00:00, then +MM:SS overtime
+  // - Prancha / Timed: count-up 00:00 -> targetTotalSec (and continues past target)
+  window.getFormattedWorkClockHtml = function(cur, meta, elapsedSec) {
+    const td = getTargetTimeDetails(cur, meta);
+    if (td.isCardio && td.totalSec > 0) {
+      const diff = td.totalSec - elapsedSec;
+      if (diff >= 0) {
+        return {
+          clockText: formatDuration(diff),
+          metaText: 'Meta ' + formatDuration(td.totalSec) + ' (regressivo)',
+          overtime: false
+        };
+      }
+      return {
+        clockText: '+' + formatDuration(Math.abs(diff)),
+        metaText: 'Meta ' + formatDuration(td.totalSec) + ' atingida!',
+        overtime: true
+      };
+    }
+    if (td.mode === 'time' && td.totalSec > 0) {
+      return {
+        clockText: formatDuration(elapsedSec),
+        metaText: 'Meta ' + formatDuration(td.totalSec),
+        overtime: elapsedSec >= td.totalSec
+      };
+    }
+    return {
+      clockText: formatDuration(elapsedSec),
+      metaText: '',
+      overtime: false
+    };
+  };
+
+  // Override updateExecPhaseVisuals so both Cardio countdown & Prancha count-up update every second
+  window.updateExecPhaseVisuals = function() {
+    const s = APP_STATE && APP_STATE.activeSession;
+    const elapsed = typeof getExecPhaseElapsedSec === 'function' ? getExecPhaseElapsedSec() : 0;
+    const clockEl = document.getElementById('exec-phase-clock');
+    const metaEl = document.getElementById('exec-phase-meta');
+
+    if (s && clockEl) {
+      if (UI_STATE.execPhase === 'work') {
+        const idx = Math.min(UI_STATE.selectedExerciseIndex || 0, s.exercises.length - 1);
+        const cur = s.exercises[idx];
+        const meta = cur ? getExerciseById(cur.exerciseId) : null;
+        if (cur && meta) {
+          const info = getFormattedWorkClockHtml(cur, meta, elapsed);
+          clockEl.textContent = info.clockText;
+          if (metaEl) {
+            metaEl.textContent = info.metaText ? (' / ' + info.metaText) : '';
+            metaEl.className = 'text-xs font-mono font-bold ' + (info.overtime ? 'text-emerald-400' : 'text-accent opacity-85');
+          }
+          // Beep once when reaching target time on Cardio or Timed exercise
+          const td = getTargetTimeDetails(cur, meta);
+          if ((td.isCardio || td.mode === 'time') && td.totalSec > 0 && elapsed >= td.totalSec) {
+            const stIdx = cur.sets.findIndex(x => !x.completed);
+            const key = s.id + '_' + idx + '_' + stIdx + '_' + td.totalSec;
+            if (window.__v35TargetBeepKey !== key) {
+              window.__v35TargetBeepKey = key;
+              if (typeof playRestBeep === 'function') playRestBeep();
+              showToast('Meta de ' + formatDuration(td.totalSec) + ' atingida! Clique em Concluir quando finalizar.', 'success');
+            }
+          }
+        }
+      } else {
+        clockEl.textContent = formatDuration(elapsed);
+      }
+    }
+
+    const xpBar = document.getElementById('phase-xp-bar');
+    const cdTxt = document.getElementById('phase-countdown-val');
+    if (UI_STATE.restTimer && UI_STATE.restTimer.running) {
+      const total = Math.max(1, Number(UI_STATE.restTimer.totalSec) || 60);
+      const rem = Math.max(0, Number(UI_STATE.restTimer.remainingSec) || 0);
+      const pct = Math.max(0, Math.min(100, (rem / total) * 100));
+      if (xpBar) xpBar.style.width = pct.toFixed(1) + '%';
+      if (cdTxt) cdTxt.textContent = rem < 60 ? String(rem).padStart(2, '0') : formatDuration(rem);
+    }
+  };
+
+  // Patch concludeCurrentExecPhase: record ACTUAL elapsed time done (even if passed goal) on Cardio & Timed sets!
+  const _origConclude = window.concludeCurrentExecPhase;
+  window.concludeCurrentExecPhase = function() {
+    const s = APP_STATE && APP_STATE.activeSession;
+    if (s && UI_STATE.execPhase === 'work') {
+      const idx = Math.min(UI_STATE.selectedExerciseIndex || 0, s.exercises.length - 1);
+      const cur = s.exercises[idx];
+      const meta = cur ? getExerciseById(cur.exerciseId) : null;
+      const nextSetIdx = cur ? cur.sets.findIndex(st => !st.completed) : -1;
+      if (cur && meta && nextSetIdx !== -1) {
+        const td = getTargetTimeDetails(cur, meta);
+        const actualSec = typeof getExecPhaseElapsedSec === 'function' ? getExecPhaseElapsedSec() : 0;
+        if ((td.isCardio || td.mode === 'time') && actualSec > 0) {
+          const st = cur.sets[nextSetIdx];
+          st.actualDurationSec = actualSec;
+          if (td.isCardio || td.mins > 0) {
+            st.reps = Math.max(1, Math.round(actualSec / 60));
+          } else {
+            st.reps = Math.max(1, actualSec);
+          }
+        }
+      }
+    }
+    return _origConclude.apply(this, arguments);
+  };
+
+  // Fix Vamos lá! Meta label inside renderExecutionScreen (so it never shows Meta 00:10 for 10 min Cardio!)
+  const _origRenderExec = window.renderExecutionScreen;
+  if (typeof _origRenderExec === 'function') {
+    window.renderExecutionScreen = function() {
+      let out = _origRenderExec.apply(this, arguments);
+      const s = APP_STATE && APP_STATE.activeSession;
+      if (s && UI_STATE.execPhase === 'work') {
+        const idx = Math.min(UI_STATE.selectedExerciseIndex || 0, s.exercises.length - 1);
+        const cur = s.exercises[idx];
+        const meta = cur ? getExerciseById(cur.exerciseId) : null;
+        if (cur && meta) {
+          const elapsed = typeof getExecPhaseElapsedSec === 'function' ? getExecPhaseElapsedSec() : 0;
+          const info = getFormattedWorkClockHtml(cur, meta, elapsed);
+          // Replace the clock + meta span cleanly
+          out = out.replace(
+            /<span class="font-mono font-bold text-accent">⏱️ <span id="exec-phase-clock">[^<]*<\/span><\/span>[\s\S]*?<\/p>/,
+            `<span class="font-mono font-bold text-accent">⏱️ <span id="exec-phase-clock">${info.clockText}</span></span>` +
+            `<span id="exec-phase-meta" class="text-xs font-mono font-bold ${info.overtime ? 'text-emerald-400' : 'text-accent opacity-85'}">${info.metaText ? ' / ' + info.metaText : ''}</span></p>`
+          );
+        }
+      }
+      return out;
+    };
+  }
+
+  // === UPGRADE QUICK EDIT MODAL (DURING EXECUTION) WITH MINUTOS + SEGUNDOS ===
+  window.setQuickEditMode = function(mode) {
+    const inp = document.getElementById('qedit-mode');
+    if (inp) inp.value = mode;
+    const bR = document.getElementById('qedit-mode-reps');
+    const bT = document.getElementById('qedit-mode-time');
+    const repsBox = document.getElementById('qedit-reps-box');
+    const timeBox = document.getElementById('qedit-time-box');
+    if (bR) bR.className = 'py-2 rounded-xl border font-bold transition ' + (mode === 'reps' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle');
+    if (bT) bT.className = 'py-2 rounded-xl border font-bold transition ' + (mode === 'time' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle');
+    if (repsBox) repsBox.classList.toggle('hidden', mode === 'time');
+    if (timeBox) timeBox.classList.toggle('hidden', mode !== 'time');
+  };
+
+  window.openQuickEditExecExerciseModal = function(exIdx) {
+    const s = APP_STATE.activeSession;
+    if (!s) return;
+    const cur = s.exercises[exIdx];
+    const curEx = getExerciseById(cur.exerciseId);
+    const category = typeof getExercisePhotoCategory === 'function' ? getExercisePhotoCategory(curEx) : (curEx.photoCategory || curEx.primaryMuscle);
+    const sameCat = APP_STATE.exercises.filter(e => (typeof getExercisePhotoCategory === 'function' ? getExercisePhotoCategory(e) : e.primaryMuscle) === category);
+    const td = getTargetTimeDetails(cur, curEx);
+    const curMode = (td.isCardio || td.mode === 'time') ? 'time' : 'reps';
+    const s1 = cur.sets[0] || { weight: 0, reps: 12 };
+
+    openModal(`
+      <div class="space-y-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider inline-block mb-1" style="background-color:#F8D9C0; color:#1F1B18;">Biblioteca de GIFs · ${escapeHtml(category)}</span>
+            <h3 class="text-lg font-extrabold text-white">Trocar / Editar Exercício</h3>
+          </div>
+          <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <input type="hidden" id="qedit-ex-id" value="${cur.exerciseId}" />
+        <input type="hidden" id="qedit-mode" value="${curMode}" />
+        <div class="space-y-2 text-xs">
+          <label class="block text-gray-400">Escolha na biblioteca de GIFs (${escapeHtml(category)}):</label>
+          <div class="grid grid-cols-2 gap-2.5 max-h-52 overflow-y-auto pr-1">
+            ${sameCat.map(e => `
+              <button type="button" data-ex-id="${e.id}" onclick="selectQuickEditGifEx('${e.id}')" class="qedit-gif-card text-left p-2 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border ${e.id===cur.exerciseId ? 'border-accent ring-1 ring-accent' : 'border-borderSubtle'} flex flex-col gap-1.5 transition">
+                <div class="w-full h-22 rounded-lg bg-white overflow-hidden flex items-center justify-center">
+                  ${e.gifUrl ? `<img referrerpolicy="no-referrer" src="${e.gifUrl}" alt="${escapeHtml(e.name)}" class="w-full h-20 object-contain" />` : `<span class="text-xs text-gray-800 font-bold">GIF</span>`}
+                </div>
+                <p class="font-bold text-[11px] text-white leading-tight line-clamp-2">${escapeHtml(e.name)}</p>
+                <p class="text-[10px] text-gray-400 truncate">${escapeHtml(e.equipment || '')}</p>
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="pt-1 space-y-2.5">
+            <div>
+              <label class="block text-gray-400 mb-1">Tipo de Medição</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="qedit-mode-reps" onclick="setQuickEditMode('reps')" class="py-2 rounded-xl border font-bold transition ${curMode !== 'time' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle'}">Repetições (reps)</button>
+                <button type="button" id="qedit-mode-time" onclick="setQuickEditMode('time')" class="py-2 rounded-xl border font-bold transition ${curMode === 'time' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle'}">Tempo (min / seg)</button>
+              </div>
+            </div>
+
+            <div id="qedit-reps-box" class="${curMode === 'time' ? 'hidden' : ''}">
+              <label class="block text-gray-400 mb-1">Repetições por Série</label>
+              <input id="qedit-qty" type="number" min="1" max="200" value="${s1.reps || 12}" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" />
+            </div>
+
+            <div id="qedit-time-box" class="grid grid-cols-2 gap-2.5 ${curMode !== 'time' ? 'hidden' : ''}">
+              <div>
+                <label class="block text-gray-400 mb-1">Minutos (ex: 45 p/ Bike)</label>
+                <input id="qedit-min" type="number" min="0" max="300" value="${td.mins || 0}" placeholder="0 = usar seg" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" />
+              </div>
+              <div>
+                <label class="block text-gray-400 mb-1">Segundos (ex: 45 p/ Prancha)</label>
+                <input id="qedit-sec" type="number" min="0" max="59" value="${td.secs || 0}" placeholder="0" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <div><label class="block text-gray-400 mb-1">Séries</label><input id="qedit-sets" type="number" min="1" max="10" value="${cur.sets.length}" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+              <div><label class="block text-gray-400 mb-1">${td.isCardio ? 'Dist. (km)' : 'Carga (kg)'}</label><input id="qedit-weight" type="number" min="0" step="0.5" value="${s1.weight || 0}" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+              <div><label class="block text-gray-400 mb-1">Descanso (seg)</label><input id="qedit-rest" type="number" min="10" max="600" step="5" value="${cur.planConfig.restSeconds||60}" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+            </div>
+          </div>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2 pt-2 border-t border-borderSubtle">
+          <button type="button" onclick="applyQuickEditExec(${exIdx}, false)" class="flex-1 py-2.5 px-3 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-white">Salvar só para este treino</button>
+          <button type="button" onclick="applyQuickEditExec(${exIdx}, true)" class="flex-1 py-2.5 px-3 rounded-xl bg-accent text-white text-xs font-bold">Salvar para este e todos os treinos</button>
+        </div>
+      </div>
+    `);
+  };
+
+  window.applyQuickEditExec = function(exIdx, saveAll) {
+    const s = APP_STATE.activeSession;
+    if (!s) return;
+    const newId = document.getElementById('qedit-ex-id').value;
+    const exMeta = getExerciseById(newId);
+    const isCardio = Boolean(exMeta && exMeta.primaryMuscle === 'Cardio');
+    const newSetsCount = Math.max(1, Number(document.getElementById('qedit-sets').value) || 3);
+    const newRest = Math.max(10, Number(document.getElementById('qedit-rest').value) || 60);
+    const newMode = document.getElementById('qedit-mode').value || 'reps';
+    const newWt = Math.max(0, Number(document.getElementById('qedit-weight').value) || 0);
+    const oldId = s.exercises[exIdx].exerciseId;
+
+    let qtyVal = Math.max(1, Math.round(Number(document.getElementById('qedit-qty').value) || 12));
+    let tMin = 0, tSec = 0, durMin = 0;
+
+    if (newMode === 'time') {
+      tMin = Math.max(0, Math.round(Number(document.getElementById('qedit-min').value) || 0));
+      tSec = Math.max(0, Math.round(Number(document.getElementById('qedit-sec').value) || 0));
+      if (tMin === 0 && tSec === 0) tSec = 45;
+      // If minutes > 0, goal is in minutes (e.g. 45 min); if minutes === 0, focus only on seconds (e.g. 45s)
+      qtyVal = tMin > 0 ? tMin : tSec;
+      durMin = tMin > 0 ? tMin : 0;
+    }
+
+    const cfg = s.exercises[exIdx].planConfig;
+    s.exercises[exIdx].exerciseId = newId;
+    cfg.restSeconds = newRest;
+    cfg.setsTarget = newSetsCount;
+    cfg.measureMode = newMode === 'time' ? (isCardio ? 'cardio' : 'time') : 'reps';
+    cfg.targetMinutes = tMin;
+    cfg.targetSeconds = tSec;
+    cfg.durationMinutes = durMin;
+    cfg.repsMin = qtyVal;
+    cfg.repsMax = qtyVal;
+    cfg.targetWeightKg = newWt;
+
+    while (s.exercises[exIdx].sets.length < newSetsCount) {
+      s.exercises[exIdx].sets.push({ setNumber: s.exercises[exIdx].sets.length + 1, weight: newWt, reps: qtyVal, rir: 2, completed: false });
+    }
+    if (s.exercises[exIdx].sets.length > newSetsCount) {
+      s.exercises[exIdx].sets = s.exercises[exIdx].sets.slice(0, newSetsCount);
+    }
+    s.exercises[exIdx].sets.forEach((st, i) => {
+      st.setNumber = i + 1;
+      if (!st.completed) {
+        st.reps = qtyVal;
+        st.weight = newWt;
+      }
+    });
+
+    if (saveAll && Array.isArray(APP_STATE.workoutPlans)) {
+      APP_STATE.workoutPlans.forEach(pl => {
+        (pl.exercises || []).forEach(c => {
+          if (c.exerciseId === oldId) {
+            c.exerciseId = newId;
+            c.setsTarget = newSetsCount;
+            c.restSeconds = newRest;
+            c.measureMode = cfg.measureMode;
+            c.targetMinutes = tMin;
+            c.targetSeconds = tSec;
+            c.durationMinutes = durMin;
+            c.repsMin = qtyVal;
+            c.repsMax = qtyVal;
+            c.targetWeightKg = newWt;
+          }
+        });
+      });
+    }
+    markDirty(); closeModal(); renderApp();
+    showToast(saveAll ? 'Alteração salva para este e todos os treinos!' : 'Alteração salva neste treino!', 'success');
+  };
+
+  // === ALSO ADD MINUTOS + SEGUNDOS TO PROGRAM DAY HYBRID MODAL (openEditProgramDayExerciseModal) ===
+  const _origOpenProgEdit = window.openEditProgramDayExerciseModal;
+  window.setProgramEditMeasureMode = function(mode) {
+    const hid = document.getElementById('pe-measure-mode');
+    if (hid) hid.value = mode;
+    const bR = document.getElementById('pe-mode-reps');
+    const bT = document.getElementById('pe-mode-time');
+    const repsRow = document.getElementById('pe-reps-inputs');
+    const timeRow = document.getElementById('pe-time-inputs');
+    if (bR) bR.className = 'py-2 rounded-xl border font-bold text-xs transition ' + (mode === 'reps' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle');
+    if (bT) bT.className = 'py-2 rounded-xl border font-bold text-xs transition ' + (mode === 'time' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle');
+    if (repsRow) repsRow.classList.toggle('hidden', mode === 'time');
+    if (timeRow) timeRow.classList.toggle('hidden', mode !== 'time');
+  };
+
+  if (typeof _origOpenProgEdit === 'function') {
+    window.openEditProgramDayExerciseModal = function(phaseIdx, weekNum, dayIdx, exIdx) {
+      _origOpenProgEdit(phaseIdx, weekNum, dayIdx, exIdx);
+      const prog = ensurePeriodizedProgram();
+      const item = prog.phases[phaseIdx].weeks[weekNum - 1].days[dayIdx].exercises[exIdx];
+      const ex = getExerciseById(item.exerciseId);
+      const td = getTargetTimeDetails({ planConfig: item }, ex);
+      const isTime = item.measureMode === 'time' || item.measureMode === 'cardio' || td.isCardio;
+
+      // Replace pe-rmin/pe-rmax parent cells cleanly with Reps pair + Min/Sec pair
+      const rminEl = document.getElementById('pe-rmin');
+      const rmaxEl = document.getElementById('pe-rmax');
+      if (rminEl && rmaxEl) {
+        const minWrap = rminEl.parentElement;
+        const maxWrap = rmaxEl.parentElement;
+        minWrap.id = 'pe-reps-min-wrap';
+        maxWrap.id = 'pe-reps-max-wrap';
+        if (isTime) {
+          rminEl.previousElementSibling.textContent = 'Minutos (ex: 45 p/ Bike)';
+          rmaxEl.previousElementSibling.textContent = 'Segundos (ex: 45 p/ Prancha)';
+          rminEl.value = td.mins;
+          rmaxEl.value = td.secs;
+          rmaxEl.max = 59;
+        }
+      }
+      const bR = document.getElementById('pe-mode-reps');
+      const bT = document.getElementById('pe-mode-time');
+      if (bT) {
+        bT.textContent = 'Tempo (min / seg)';
+        bT.onclick = function() {
+          document.getElementById('pe-measure-mode').value = 'time';
+          bR.className = 'py-2 rounded-xl border font-bold text-xs transition bg-bgSecondary text-gray-300 border-borderSubtle';
+          bT.className = 'py-2 rounded-xl border font-bold text-xs transition bg-accent text-white border-accent';
+          document.getElementById('pe-rmin-lbl').textContent = 'Minutos (ex: 45 p/ Bike)';
+          document.getElementById('pe-rmax-lbl').textContent = 'Segundos (ex: 45 p/ Prancha)';
+          document.getElementById('pe-rmax').max = 59;
+        };
+      }
+      if (bR) {
+        bR.onclick = function() {
+          document.getElementById('pe-measure-mode').value = 'reps';
+          bR.className = 'py-2 rounded-xl border font-bold text-xs transition bg-accent text-white border-accent';
+          bT.className = 'py-2 rounded-xl border font-bold text-xs transition bg-bgSecondary text-gray-300 border-borderSubtle';
+          document.getElementById('pe-rmin-lbl').textContent = 'Reps Mín';
+          document.getElementById('pe-rmax-lbl').textContent = 'Reps Máx';
+          document.getElementById('pe-rmax').max = 200;
+        };
+      }
+    };
+
+    const _origSaveProgEdit = window.saveProgramDayExercise;
+    window.saveProgramDayExercise = function(phaseIdx, weekNum, dayIdx, exIdx, applyToPhase) {
+      const mode = (document.getElementById('pe-measure-mode') && document.getElementById('pe-measure-mode').value) || 'reps';
+      const newExId = (document.getElementById('pe-ex-id') && document.getElementById('pe-ex-id').value) || '';
+      const exMeta = getExerciseById(newExId);
+      const isCardio = Boolean(exMeta && exMeta.primaryMuscle === 'Cardio');
+
+      let tMin = 0, tSec = 0;
+      if (mode === 'time') {
+        tMin = Math.max(0, Math.round(Number(document.getElementById('pe-rmin').value) || 0));
+        tSec = Math.max(0, Math.round(Number(document.getElementById('pe-rmax').value) || 0));
+        if (tMin === 0 && tSec === 0) tSec = 45;
+        document.getElementById('pe-rmin').value = tMin > 0 ? tMin : tSec;
+        document.getElementById('pe-rmax').value = tMin > 0 ? tMin : tSec;
+        if (tMin > 0 && document.getElementById('pe-dur')) {
+          document.getElementById('pe-dur').value = tMin;
+        }
+      }
+      const res = _origSaveProgEdit.apply(this, arguments);
+      // Persist explicit targetMinutes/targetSeconds on the saved item(s)
+      const prog = ensurePeriodizedProgram();
+      const phase = prog.phases[phaseIdx];
+      const dayObj = phase && phase.weeks[weekNum - 1] && phase.weeks[weekNum - 1].days[dayIdx];
+      const savedItem = dayObj && dayObj.exercises[exIdx];
+      if (savedItem && mode === 'time') {
+        const patchTime = (o) => {
+          o.measureMode = isCardio ? 'cardio' : 'time';
+          o.targetMinutes = tMin;
+          o.targetSeconds = tSec;
+          o.durationMinutes = tMin > 0 ? tMin : 0;
+        };
+        if (applyToPhase) {
+          (phase.weeks || []).forEach(w => (w.days || []).forEach(d => (d.exercises || []).forEach(e => {
+            if (e.exerciseId === savedItem.exerciseId) patchTime(e);
+          })));
+        } else {
+          patchTime(savedItem);
+        }
+        if (typeof syncProgramDurations === 'function') syncProgramDurations();
+        markDirty();
+        renderApp();
+      }
+      return res;
+    };
+  }
+})();
+</script>
 </body>
 </html>
