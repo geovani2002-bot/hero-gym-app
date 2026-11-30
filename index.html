@@ -9742,7 +9742,7 @@ window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"
       };
       const base = (balancedMap[n] || balancedMap[4]).map(d => ({ ...d, regions: d.regions.slice(), addCardio: false }));
       if (includeCardio) {
-        base.forEach((d, idx) => { if (n <= 3 || idx % 2 === 1 || idx === base.length - 1) d.addCardio = true; });
+        base.forEach((d) => { d.addCardio = true; });
       }
       return base;
     }
@@ -9769,7 +9769,7 @@ window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"
           focus: 'Ênfase ' + targetRegion + (isFirst ? ' (Estímulo 1)' : ' (Estímulo 2)') + ' + ' + comp,
           regions: [targetRegion, targetRegion, comp],
           emphasisPrimary: targetRegion,
-          addCardio: Boolean(includeCardio && !isFirst)
+          addCardio: Boolean(includeCardio)
         });
       } else {
         const r1 = otherRegions[otherCursor % otherRegions.length];
@@ -9864,7 +9864,11 @@ window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"
         });
 
         if (tpl.addCardio) {
-          const cardioPicked = pickSmartRegionExercises(pool, 'Cardio', 1, userLevel, pm.name, dayUsed, prevSigSet);
+          let cardioPicked = pickSmartRegionExercises(pool, 'Cardio', 1, userLevel, pm.name, dayUsed, prevSigSet);
+          if (!cardioPicked.length) {
+            const allCardio = (APP_STATE.exercises || []).filter(e => getExerciseClassification(e).r === 'Cardio');
+            if (allCardio.length) cardioPicked = [allCardio[Math.floor(Math.random() * allCardio.length)]];
+          }
           if (cardioPicked.length) {
             const cex = cardioPicked[0];
             currentSignatureIds.add(cex.id);
@@ -10167,7 +10171,11 @@ window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"
             });
           });
           if (addCardio) {
-            const cp = pickSmartRegionExercises(pool, 'Cardio', 1, lv, ph, dayUsed, null);
+            let cp = pickSmartRegionExercises(pool, 'Cardio', 1, lv, ph, dayUsed, null);
+            if (!cp.length) {
+              const allC = (APP_STATE.exercises || []).filter(e => getExerciseClassification(e).r === 'Cardio');
+              if (allC.length) cp = [allC[Math.floor(Math.random() * allC.length)]];
+            }
             if (cp.length) {
               exs.push({ exerciseId: cp[0].id, position: exs.length + 1, technique: 'Convencional', setsTarget: 1, repsMin: 15, repsMax: 20, restSeconds: 60, targetRir: 2, durationMinutes: 15, notes: 'Cardio' });
             }
@@ -10568,6 +10576,191 @@ window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"
   window.addEventListener('load', function() {
     setTimeout(function() { window.enrichAllExercisesClassification(); }, 100);
   });
+})();
+</script>
+<script>
+// === HERO GYM v34: Hybrid Program Exercise Editor (Image 1 + Image 3) ===
+(function() {
+  window.selectProgramEditGifEx = function(exId) {
+    const hid = document.getElementById('pe-ex-id');
+    if (hid) hid.value = exId;
+    document.querySelectorAll('.pe-gif-card').forEach(btn => {
+      const active = btn.getAttribute('data-ex-id') === exId;
+      btn.className = 'pe-gif-card text-left p-2 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border ' +
+        (active ? 'border-accent ring-1 ring-accent' : 'border-borderSubtle') + ' flex flex-col gap-1.5 transition';
+    });
+    const ex = getExerciseById(exId);
+    const titleEl = document.getElementById('pe-ex-title');
+    if (titleEl && ex) titleEl.textContent = ex.name;
+  };
+
+  window.filterProgramEditGifGrid = function(q) {
+    const norm = String(q || '').trim().toLowerCase();
+    document.querySelectorAll('.pe-gif-card').forEach(btn => {
+      const nm = (btn.getAttribute('data-ex-name') || '').toLowerCase();
+      btn.style.display = (!norm || nm.includes(norm)) ? '' : 'none';
+    });
+  };
+
+  window.setProgramEditMeasureMode = function(mode) {
+    const hid = document.getElementById('pe-measure-mode');
+    if (hid) hid.value = mode;
+    const bR = document.getElementById('pe-mode-reps');
+    const bT = document.getElementById('pe-mode-time');
+    const lMin = document.getElementById('pe-rmin-lbl');
+    const lMax = document.getElementById('pe-rmax-lbl');
+    if (bR) bR.className = 'py-2 rounded-xl border font-bold text-xs transition ' + (mode === 'reps' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle');
+    if (bT) bT.className = 'py-2 rounded-xl border font-bold text-xs transition ' + (mode === 'time' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle');
+    if (lMin) lMin.textContent = mode === 'time' ? 'Tempo Mín (seg)' : 'Reps Mín';
+    if (lMax) lMax.textContent = mode === 'time' ? 'Tempo Máx (seg)' : 'Reps Máx';
+  };
+
+  window.openEditProgramDayExerciseModal = function(phaseIdx, weekNum, dayIdx, exIdx) {
+    const prog = ensurePeriodizedProgram();
+    const dayObj = prog.phases[phaseIdx].weeks[weekNum - 1].days[dayIdx];
+    const item = dayObj && dayObj.exercises[exIdx];
+    if (!item) return;
+    const ex = getExerciseById(item.exerciseId);
+    const category = typeof getExercisePhotoCategory === 'function'
+      ? getExercisePhotoCategory(ex)
+      : (ex.photoCategory || ex.primaryMuscle || 'Geral');
+    const sameCat = (APP_STATE.exercises || []).filter(e => {
+      const cat = typeof getExercisePhotoCategory === 'function' ? getExercisePhotoCategory(e) : (e.photoCategory || e.primaryMuscle);
+      return cat === category || (typeof getExerciseClassification === 'function' && getExerciseClassification(e).r === getExerciseClassification(ex).r);
+    });
+    const techs = ['Convencional', 'Aquecimento', 'Superset', 'Dropset', 'Bi-set', 'Rest-pause'];
+    const curMode = item.measureMode || ((typeof getExecExerciseMode === 'function' && getExecExerciseMode({ planConfig: item }, ex) === 'time') ? 'time' : 'reps');
+
+    openModal(`
+      <div class="space-y-3.5">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider inline-block mb-1" style="background-color:#F8D9C0; color:#1F1B18;">Biblioteca de GIFs · ${escapeHtml(category)}</span>
+            <h3 id="pe-ex-title" class="text-base sm:text-lg font-extrabold text-white truncate">${escapeHtml(ex.name)}</h3>
+          </div>
+          <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white shrink-0"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+
+        <input type="hidden" id="pe-ex-id" value="${item.exerciseId}" />
+        <input type="hidden" id="pe-measure-mode" value="${curMode}" />
+
+        <div class="space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-gray-400 font-semibold">Trocar na biblioteca (${escapeHtml(category)}):</label>
+            <input type="text" oninput="filterProgramEditGifGrid(this.value)" placeholder="Buscar..." class="w-36 px-2.5 py-1 rounded-lg bg-bgSecondary border border-borderSubtle text-white text-[11px] focus:outline-none focus:border-accent" />
+          </div>
+          <div class="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+            ${sameCat.map(e => `
+              <button type="button" data-ex-id="${e.id}" data-ex-name="${escapeHtml(e.name)}" onclick="selectProgramEditGifEx('${e.id}')" class="pe-gif-card text-left p-2 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border ${e.id===item.exerciseId ? 'border-accent ring-1 ring-accent' : 'border-borderSubtle'} flex flex-col gap-1 transition">
+                <div class="w-full h-20 rounded-lg bg-white overflow-hidden flex items-center justify-center">
+                  ${e.gifUrl ? `<img referrerpolicy="no-referrer" src="${e.gifUrl}" alt="${escapeHtml(e.name)}" class="w-full h-full object-contain" />` : `<span class="text-xs text-gray-800 font-bold">GIF</span>`}
+                </div>
+                <p class="font-bold text-[11px] text-white leading-tight line-clamp-2">${escapeHtml(e.name)}</p>
+                <p class="text-[10px] text-gray-400 truncate">${escapeHtml(e.equipment || '')}</p>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold text-gray-400 mb-1">Tipo de Medição</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="pe-mode-reps" onclick="setProgramEditMeasureMode('reps')" class="py-2 rounded-xl border font-bold text-xs transition ${curMode !== 'time' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle'}">Repetições (reps)</button>
+            <button type="button" id="pe-mode-time" onclick="setProgramEditMeasureMode('time')" class="py-2 rounded-xl border font-bold text-xs transition ${curMode === 'time' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle'}">Tempo (seg)</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+          <div><label class="text-[10px] text-gray-400">Séries</label><input id="pe-sets" type="number" min="1" max="12" value="${item.setsTarget}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label id="pe-rmin-lbl" class="text-[10px] text-gray-400">${curMode === 'time' ? 'Tempo Mín (seg)' : 'Reps Mín'}</label><input id="pe-rmin" type="number" min="1" max="600" value="${item.repsMin}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label id="pe-rmax-lbl" class="text-[10px] text-gray-400">${curMode === 'time' ? 'Tempo Máx (seg)' : 'Reps Máx'}</label><input id="pe-rmax" type="number" min="1" max="600" value="${item.repsMax}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Descanso (padrão 60s)</label><input id="pe-rest" type="number" min="10" max="600" step="5" value="${Number(item.restSeconds) || 60}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">RIR Alvo</label><input id="pe-rir" type="number" min="0" max="5" value="${item.targetRir ?? 2}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Peso / Carga (kg)</label><input id="pe-weight" type="number" step="0.5" min="0" max="500" value="${item.targetWeightKg || ''}" placeholder="Ex: 20" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+          <div><label class="text-[10px] text-gray-400">Técnica</label>
+            <select id="pe-tech" class="w-full px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white text-xs">
+              ${techs.map(t => `<option value="${t}" ${(item.technique||'Convencional')===t?'selected':''}>${t}</option>`).join('')}
+            </select>
+          </div>
+          <div class="col-span-2 sm:col-span-2"><label class="text-[10px] text-gray-400">Duração fixa em min (Cardio, ex: 30)</label>
+            <input id="pe-dur" type="number" min="0" max="300" step="5" value="${Number(item.durationMinutes) || (typeof isCardioExerciseObj === 'function' && isCardioExerciseObj(ex) ? 30 : 0)}" placeholder="0 = automático" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" />
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer select-none bg-bgSecondary px-3 py-2 rounded-xl border border-borderSubtle">
+          <input id="pe-rest-all" type="checkbox" class="w-4 h-4 accent-sky-500" />
+          <span>Aplicar este tempo de descanso a <strong>todos os exercícios</strong> do treino</span>
+        </label>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-borderSubtle">
+          <div>
+            ${dayObj.exercises.length > 1 ? `<button type="button" onclick="removeProgramDayExercise(${phaseIdx}, ${weekNum}, ${dayIdx}, ${exIdx})" class="px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs font-bold text-red-400">Remover</button>` : ''}
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="saveProgramDayExercise(${phaseIdx}, ${weekNum}, ${dayIdx}, ${exIdx}, false)" class="px-3.5 py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-white">Salvar só neste dia</button>
+            <button type="button" onclick="saveProgramDayExercise(${phaseIdx}, ${weekNum}, ${dayIdx}, ${exIdx}, true)" class="px-3.5 py-2 rounded-xl bg-accent hover:bg-accentHover text-xs font-extrabold text-white shadow">Salvar em toda a fase</button>
+          </div>
+        </div>
+      </div>
+    `);
+  };
+
+  window.saveProgramDayExercise = function(phaseIdx, weekNum, dayIdx, exIdx, applyToPhase) {
+    const prog = ensurePeriodizedProgram();
+    const phase = prog.phases[phaseIdx];
+    const dayObj = phase && phase.weeks[weekNum - 1] && phase.weeks[weekNum - 1].days[dayIdx];
+    const item = dayObj && dayObj.exercises[exIdx];
+    if (!item) return;
+
+    const oldExId = item.exerciseId;
+    const newExId = (document.getElementById('pe-ex-id') && document.getElementById('pe-ex-id').value) || oldExId;
+    const measureMode = (document.getElementById('pe-measure-mode') && document.getElementById('pe-measure-mode').value) || 'reps';
+    const setsTarget = Math.max(1, Math.min(12, Number(document.getElementById('pe-sets').value) || 3));
+    const repsMin = Math.max(1, Number(document.getElementById('pe-rmin').value) || 8);
+    const repsMax = Math.max(repsMin, Number(document.getElementById('pe-rmax').value) || repsMin);
+    const restSeconds = Math.max(10, Math.min(600, Number(document.getElementById('pe-rest').value) || 60));
+    const applyRestAll = Boolean(document.getElementById('pe-rest-all') && document.getElementById('pe-rest-all').checked);
+    const targetRir = Math.max(0, Math.min(5, Number(document.getElementById('pe-rir').value) || 2));
+    const technique = document.getElementById('pe-tech').value || 'Convencional';
+    const durationMinutes = Math.max(0, Math.min(300, Number(document.getElementById('pe-dur') ? document.getElementById('pe-dur').value : 0) || 0));
+    const rawW = document.getElementById('pe-weight') ? document.getElementById('pe-weight').value : '';
+    const targetWeightKg = (rawW !== '' && Number.isFinite(Number(rawW)) && Number(rawW) >= 0) ? Number(rawW) : null;
+
+    const applyFields = (obj) => {
+      obj.exerciseId = newExId;
+      obj.measureMode = measureMode;
+      obj.setsTarget = setsTarget;
+      obj.repsMin = repsMin;
+      obj.repsMax = repsMax;
+      obj.restSeconds = restSeconds;
+      obj.targetRir = targetRir;
+      obj.technique = technique;
+      obj.durationMinutes = durationMinutes;
+      obj.targetWeightKg = targetWeightKg;
+    };
+
+    if (applyToPhase) {
+      (phase.weeks || []).forEach(w => {
+        (w.days || []).forEach(d => {
+          (d.exercises || []).forEach(e => {
+            if (e.exerciseId === oldExId) applyFields(e);
+            if (applyRestAll) e.restSeconds = restSeconds;
+          });
+        });
+      });
+    } else {
+      applyFields(item);
+      if (applyRestAll) {
+        (dayObj.exercises || []).forEach(e => { e.restSeconds = restSeconds; });
+      }
+    }
+
+    if (typeof syncProgramDurations === 'function') syncProgramDurations();
+    markDirty();
+    closeModal();
+    renderApp();
+    showToast(applyToPhase ? 'Alterações salvas em toda a fase!' : 'Exercício atualizado neste dia!', 'success');
+  };
 })();
 </script>
 </body>
