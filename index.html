@@ -1800,28 +1800,75 @@ function getExerciseHistoryTable(exerciseId) {
   return rows;
 }
 
-function getProgressionSuggestion(exerciseId, planExerciseConfig) {
-  const rows = getExerciseHistoryTable(exerciseId);
-  const cfg = planExerciseConfig || { repsMin: 8, repsMax: 10, targetRir: 2 };
-  if (!rows.length) {
-    return { type: 'baseline', title: 'Primeira referência', summary: 'Sem histórico recente.', nextWeight: null, nextReps: `${cfg.repsMin}–${cfg.repsMax}`, nextRir: `1–${cfg.targetRir}` };
+function getLatestFeedbackSetForExercise(exerciseId) {
+  const allSess = [...(APP_STATE.sessions || [])].filter(s => s.status === 'completed');
+  if (APP_STATE.activeSession) allSess.push(APP_STATE.activeSession);
+  for (let i = allSess.length - 1; i >= 0; i--) {
+    const ex = (allSess[i].exercises || []).find(e => e.exerciseId === exerciseId);
+    if (!ex || !Array.isArray(ex.sets)) continue;
+    for (let j = ex.sets.length - 1; j >= 0; j--) {
+      const st = ex.sets[j];
+      if (st.feedbackGiven && Number(st.weight) > 0) return st;
+    }
   }
-  const latest = rows[rows.length - 1];
-  if (latest.reps >= cfg.repsMax && latest.rir >= 1) {
-    const inc = latest.weight >= 60 ? 2.5 : 2;
-    const nextW = Math.round((latest.weight + inc) * 2) / 2;
+  return null;
+}
+
+function getLatestHomeWeightSuggestion() {
+  const allSess = [...(APP_STATE.sessions || [])].filter(s => s.status === 'completed');
+  if (APP_STATE.activeSession) allSess.push(APP_STATE.activeSession);
+  for (let i = allSess.length - 1; i >= 0; i--) {
+    const exs = allSess[i].exercises || [];
+    for (let k = exs.length - 1; k >= 0; k--) {
+      const fbSet = (exs[k].sets || []).slice().reverse().find(st => st.feedbackGiven && Number(st.weight) > 0);
+      if (fbSet) {
+        const meta = getExerciseById(exs[k].exerciseId);
+        const sug = getProgressionSuggestion(exs[k].exerciseId, exs[k].planConfig);
+        return { exerciseName: meta.name, weight: sug.nextWeight || fbSet.weight, sug };
+      }
+    }
+  }
+  return null;
+}
+
+function getProgressionSuggestion(exerciseId, planExerciseConfig) {
+  const cfg = planExerciseConfig || { repsMin: 8, repsMax: 10, targetRir: 2 };
+  const fbSet = getLatestFeedbackSetForExercise(exerciseId);
+  if (!fbSet) {
+    return {
+      type: 'no_feedback',
+      title: 'Sem sugestão de carga — inicie o exercício e informe o feedback nos descansos.',
+      summary: 'Defina o peso na edição do treino ou ao executar e registre como foi a série no descanso.',
+      nextWeight: null,
+      nextReps: `${cfg.repsMin}–${cfg.repsMax}`,
+      nextRir: `1–${cfg.targetRir}`
+    };
+  }
+  const w = Number(fbSet.weight) || 0;
+  const rir = Number(fbSet.rir);
+  if (rir >= 3) {
+    const inc = w >= 60 ? 2.5 : 2;
+    const nextW = Math.round((w + inc) * 2) / 2;
     return {
       type: 'increase',
-      title: `PRÓXIMA SESSÃO: ${nextW} kg × ${cfg.repsMin}–${cfg.repsMax} reps (RIR 1–2)`,
-      summary: `Você atingiu ${latest.weight} kg × ${latest.reps} reps (RIR ${latest.rir}).`,
+      title: `SUGESTÃO IA: Subir para ${nextW} kg × ${cfg.repsMin}–${cfg.repsMax} reps (estava leve · RIR ${rir})`,
+      summary: `Baseado no seu feedback de descanso (${w} kg · RIR ${rir}).`,
       nextWeight: nextW, nextReps: `${cfg.repsMin}–${cfg.repsMax}`, nextRir: '1–2'
+    };
+  }
+  if (rir === 0) {
+    return {
+      type: 'maintain',
+      title: `SUGESTÃO IA: Manter ${w} kg (chegou à falha · priorize técnica)`,
+      summary: `Baseado no seu feedback de descanso (${w} kg · RIR 0).`,
+      nextWeight: w, nextReps: `${cfg.repsMin}–${cfg.repsMax}`, nextRir: '1–2'
     };
   }
   return {
     type: 'maintain',
-    title: `Manter ${latest.weight} kg e buscar +1 rep`,
-    summary: `Última marca: ${latest.weight} kg × ${latest.reps} reps.`,
-    nextWeight: latest.weight, nextReps: `${cfg.repsMin}–${cfg.repsMax}`, nextRir: '1–2'
+    title: `SUGESTÃO IA: Manter ${w} kg e buscar +1 rep (RIR ${rir})`,
+    summary: `Baseado no seu feedback de descanso (${w} kg · RIR ${rir}).`,
+    nextWeight: w, nextReps: `${cfg.repsMin}–${cfg.repsMax}`, nextRir: '1–2'
   };
 }
 
@@ -3050,8 +3097,15 @@ function renderHomeScreen() {
         <button type="button" onclick="setTab('progress')" class="text-left rounded-2xl bg-surface hover:bg-surfaceElevated border border-borderSubtle p-5 flex items-center justify-between gap-4 transition group">
           <div class="space-y-1">
             <span class="text-[11px] font-bold uppercase tracking-wider text-info">Evolução & Corpo</span>
-            <h3 class="text-xl font-extrabold font-mono text-white">${APP_STATE.user.weightKg.toFixed(1)} kg · Supino ${getExerciseHistoryTable('ex_supino_reto').slice(-1)[0]?.weight || 82.5} kg</h3>
-            <p class="text-xs text-gray-400">Gráficos de carga, medidas corporais, fotos e conquistas</p>
+            ${(() => {
+              const wVal = Number(APP_STATE.user.weightKg);
+              const wTxt = wVal > 0 ? wVal.toFixed(1) + ' kg' : 'Peso não definido';
+              const fbSug = getLatestHomeWeightSuggestion();
+              return `
+                <h3 class="text-lg sm:text-xl font-extrabold font-mono text-white">${wTxt}${fbSug ? ' · ' + escapeHtml(fbSug.exerciseName.split(' ')[0]) + ' ' + fbSug.weight + ' kg' : ''}</h3>
+                <p class="text-xs text-gray-400">${fbSug ? 'Sugestão de carga calibrada pelos feedbacks de descanso' : 'Sem sugestão de peso ainda — inicie um treino e informe o feedback nos descansos.'}</p>
+              `;
+            })()}
           </div>
           <span class="px-3.5 py-2 rounded-xl bg-surfaceElevated border border-borderSubtle text-white text-xs font-bold shrink-0">Progresso →</span>
         </button>
@@ -3211,7 +3265,7 @@ window.startProgramDayWorkout = function(phaseIdx, weekNum, dayIdx) {
     const sets = [];
     for (let i = 0; i < cfg.setsTarget; i++) {
       const prev = last && (last.exerciseEntry.sets[i] || last.exerciseEntry.sets[0]);
-      sets.push({ setNumber: i + 1, weight: prev ? prev.weight : 20, reps: prev ? prev.reps : cfg.repsMin, rir: cfg.targetRir, rpe: 10 - cfg.targetRir, completed: false });
+      sets.push({ setNumber: i + 1, weight: (Number(cfg.targetWeightKg) > 0 ? Number(cfg.targetWeightKg) : (prev ? prev.weight : 0)), reps: prev ? prev.reps : cfg.repsMin, rir: cfg.targetRir, rpe: 10 - cfg.targetRir, completed: false });
     }
     return { exerciseId: cfg.exerciseId, planConfig: deepClone(cfg), sets };
   });
@@ -3310,6 +3364,7 @@ window.openEditProgramDayExerciseModal = function(phaseIdx, weekNum, dayIdx, exI
         <div><label class="text-[10px] text-gray-400">Reps Máx</label><input id="pe-rmax" type="number" min="1" max="50" value="${item.repsMax}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
         <div><label class="text-[10px] text-gray-400">Descanso (padrão 60s)</label><input id="pe-rest" type="number" min="10" max="600" step="5" value="${Number(item.restSeconds) || 60}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
         <div><label class="text-[10px] text-gray-400">RIR Alvo</label><input id="pe-rir" type="number" min="0" max="5" value="${item.targetRir ?? 2}" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+        <div><label class="text-[10px] text-gray-400">Peso / Carga (kg)</label><input id="pe-weight" type="number" step="0.5" min="0" max="500" value="${item.targetWeightKg || ''}" placeholder="Ex: 20" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
         <div><label class="text-[10px] text-gray-400">Técnica</label>
           <select id="pe-tech" class="w-full px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white text-xs">
             ${techs.map(t => `<option value="${t}" ${(item.technique||'Convencional')===t?'selected':''}>${t}</option>`).join('')}
@@ -3350,6 +3405,8 @@ window.saveProgramDayExercise = function(phaseIdx, weekNum, dayIdx, exIdx, apply
   const targetRir = Math.max(0, Math.min(5, Number(document.getElementById('pe-rir').value) || 2));
   const technique = document.getElementById('pe-tech').value || 'Convencional';
   const durationMinutes = Math.max(0, Math.min(300, Number(document.getElementById('pe-dur') ? document.getElementById('pe-dur').value : 0) || 0));
+  const rawW = document.getElementById('pe-weight') ? document.getElementById('pe-weight').value : '';
+  const targetWeightKg = (rawW !== '' && Number.isFinite(Number(rawW)) && Number(rawW) >= 0) ? Number(rawW) : null;
   const applyFields = (obj) => {
     obj.setsTarget = setsTarget;
     obj.repsMin = repsMin;
@@ -3358,6 +3415,7 @@ window.saveProgramDayExercise = function(phaseIdx, weekNum, dayIdx, exIdx, apply
     obj.targetRir = targetRir;
     obj.technique = technique;
     obj.durationMinutes = durationMinutes;
+    obj.targetWeightKg = targetWeightKg;
   };
   if (applyToPhase) {
     const targetExId = item.exerciseId;
@@ -3589,7 +3647,7 @@ function renderPeriodizedProgramView(accentGrad) {
                 </div>
                 <div class="flex-1 min-w-0">
                   <p class="font-bold text-sm sm:text-base text-white truncate">${escapeHtml(ex.name)}</p>
-                  <p class="text-xs text-gray-400 mt-0.5">${(Number(item.durationMinutes) > 0 || isCardioExerciseObj(ex)) ? formatMinutesHuman(Number(item.durationMinutes) || 30) + ' · Cardio/Tempo fixo' : `${item.setsTarget} séries · ${item.repsMin}–${item.repsMax} reps · Desc. ${item.restSeconds}s`} ${item.technique && item.technique !== 'Convencional' ? '· ' + escapeHtml(item.technique) : ''}</p>
+                  <p class="text-xs text-gray-400 mt-0.5">${(Number(item.durationMinutes) > 0 || isCardioExerciseObj(ex)) ? formatMinutesHuman(Number(item.durationMinutes) || 30) + ' · Cardio/Tempo fixo' : `${item.setsTarget} séries · ${item.repsMin}–${item.repsMax} reps · Desc. ${item.restSeconds}s${Number(item.targetWeightKg) > 0 ? ' · ' + item.targetWeightKg + ' kg' : ''}`} ${item.technique && item.technique !== 'Convencional' ? '· ' + escapeHtml(item.technique) : ''}</p>
                   <div class="flex items-center gap-1.5 mt-1">
                     <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-bgSecondary text-accent">${escapeHtml(ex.primaryMuscle)}</span>
                     <span class="text-[10px] text-gray-500">Toque para editar</span>
@@ -4059,7 +4117,7 @@ function renderPlanEditorModal() {
               <button type="button" onclick="moveDraftEx(${idx}, 1)" class="p-1.5 rounded-lg bg-surface text-gray-300"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i></button>
               <button type="button" onclick="removeDraftEx(${idx})" class="p-1.5 rounded-lg bg-red-500/10 text-red-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
             </div>
-            <div class="grid grid-cols-4 gap-2 text-xs">
+            <div class="grid grid-cols-5 gap-1.5 text-xs">
               <div><label class="text-[10px] text-gray-400">Técnica</label>
                 <select onchange="window.__PLAN_DRAFT.exercises[${idx}].technique=this.value" class="w-full px-1.5 py-1 rounded-lg bg-surface border border-borderSubtle text-white text-[11px]">
                   ${techs.map(t => `<option value="${t}" ${item.technique === t ? 'selected' : ''}>${t}</option>`).join('')}
@@ -4068,6 +4126,7 @@ function renderPlanEditorModal() {
               <div><label class="text-[10px] text-gray-400">Séries</label><input type="number" min="1" max="10" value="${item.setsTarget}" onchange="window.__PLAN_DRAFT.exercises[${idx}].setsTarget=Number(this.value)||3" class="w-full px-2 py-1 rounded-lg bg-surface border border-borderSubtle text-white font-mono" /></div>
               <div><label class="text-[10px] text-gray-400">Reps Max</label><input type="number" min="1" max="50" value="${item.repsMax}" onchange="window.__PLAN_DRAFT.exercises[${idx}].repsMax=Number(this.value)||12" class="w-full px-2 py-1 rounded-lg bg-surface border border-borderSubtle text-white font-mono" /></div>
               <div><label class="text-[10px] text-gray-400">Desc (s)</label><input type="number" min="10" max="600" step="5" value="${Number(item.restSeconds) || 60}" onchange="window.__PLAN_DRAFT.exercises[${idx}].restSeconds=Number(this.value)||90" class="w-full px-2 py-1 rounded-lg bg-surface border border-borderSubtle text-white font-mono" /></div>
+              <div><label class="text-[10px] text-gray-400">Peso (kg)</label><input type="number" min="0" max="500" step="0.5" value="${item.targetWeightKg || ''}" placeholder="kg" onchange="window.__PLAN_DRAFT.exercises[${idx}].targetWeightKg=this.value!==''?Number(this.value):null" class="w-full px-2 py-1 rounded-lg bg-surface border border-borderSubtle text-white font-mono" /></div>
             </div>
           </div>
         `).join('')}
@@ -4191,7 +4250,7 @@ window.startWorkout = function(planId) {
     const sets = [];
     for (let i = 0; i < cfg.setsTarget; i++) {
       const prev = last && (last.exerciseEntry.sets[i] || last.exerciseEntry.sets[0]);
-      sets.push({ setNumber: i + 1, weight: prev ? prev.weight : 20, reps: prev ? prev.reps : cfg.repsMin, rir: cfg.targetRir, rpe: 10 - cfg.targetRir, completed: false });
+      sets.push({ setNumber: i + 1, weight: (Number(cfg.targetWeightKg) > 0 ? Number(cfg.targetWeightKg) : (prev ? prev.weight : 0)), reps: prev ? prev.reps : cfg.repsMin, rir: cfg.targetRir, rpe: 10 - cfg.targetRir, completed: false });
     }
     return { exerciseId: cfg.exerciseId, planConfig: deepClone(cfg), sets };
   });
@@ -4232,6 +4291,7 @@ window.setLastSetFeeling = function(exIdx, setIdx, rirVal) {
   const st = s.exercises[exIdx].sets[setIdx];
   st.rir = rirVal;
   st.rpe = 10 - rirVal;
+  st.feedbackGiven = true;
   UI_STATE.lastFeedback = { exIdx, setIdx, rir: rirVal };
   markDirty();
   renderApp();
