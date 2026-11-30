@@ -3277,6 +3277,7 @@ window.startProgramDayWorkout = function(phaseIdx, weekNum, dayIdx) {
 
   UI_STATE.selectedExerciseIndex = 0; UI_STATE.executionView = true;
   unlockAudioContext(); acquireWakeLock(); showActiveWorkoutNotification();
+  UI_STATE.execPhase = 'prep_initial'; startPrepTimer(10, { type: 'start_warmup' });
   markDirty(); startElapsedTicker(); renderApp();
 };
 
@@ -4257,6 +4258,7 @@ window.startWorkout = function(planId) {
   APP_STATE.activeSession = { id: 'sess_' + Date.now(), workoutId: plan.id, workoutName: plan.name, startedAt: new Date().toISOString(), pausedAt: null, totalPausedMs: 0, status: 'in_progress', exercises: sessionExercises };
   UI_STATE.selectedExerciseIndex = 0; UI_STATE.executionView = true;
   unlockAudioContext(); acquireWakeLock(); showActiveWorkoutNotification();
+  UI_STATE.execPhase = 'prep_initial'; startPrepTimer(10, { type: 'start_warmup' });
   markDirty(); startElapsedTicker(); renderApp();
 };
 
@@ -4267,11 +4269,71 @@ function getActiveElapsedSeconds() {
   return Math.max(0, Math.floor((endRef - new Date(s.startedAt).getTime() - (s.totalPausedMs || 0)) / 1000));
 }
 
+
+function startExecCountupPhase(phaseName) {
+  UI_STATE.execPhase = phaseName; // 'warmup' or 'work'
+  UI_STATE.execPhaseStartedAt = Date.now();
+  UI_STATE.execPhasePausedMs = 0;
+  UI_STATE.execPhasePausedAt = null;
+}
+
+function getExecPhaseElapsedSec() {
+  if (!UI_STATE.execPhaseStartedAt) return 0;
+  const s = APP_STATE.activeSession;
+  const paused = (s && s.status === 'paused') || Boolean(UI_STATE.execPhasePausedAt);
+  const ref = paused && UI_STATE.execPhasePausedAt ? UI_STATE.execPhasePausedAt : Date.now();
+  return Math.max(0, Math.floor((ref - UI_STATE.execPhaseStartedAt - (UI_STATE.execPhasePausedMs || 0)) / 1000));
+}
+
+window.concludeCurrentExecPhase = function() {
+  const s = APP_STATE.activeSession;
+  if (!s) return;
+  if (s.status === 'paused') togglePauseExecutionAll();
+  const phase = UI_STATE.execPhase || 'work';
+  if (phase === 'warmup') {
+    playRestBeep();
+    startExecCountupPhase('work');
+    renderApp();
+    showToast('Aquecimento concluído! Vamos lá para a 1ª série.', 'success');
+    return;
+  }
+  if (phase === 'work') {
+    const idx = Math.min(UI_STATE.selectedExerciseIndex, s.exercises.length - 1);
+    const cur = s.exercises[idx];
+    if (!cur) return;
+    const nextSetIdx = cur.sets.findIndex(st => !st.completed);
+    if (nextSetIdx !== -1) {
+      toggleSetCompleted(idx, nextSetIdx);
+    } else if (idx < s.exercises.length - 1) {
+      UI_STATE.selectedExerciseIndex = idx + 1;
+      startExecCountupPhase('work');
+      renderApp();
+    } else {
+      openFinishSessionModal();
+    }
+  }
+};
+
+function updateExecPhaseVisuals() {
+  const clockEl = document.getElementById('exec-phase-clock');
+  if (clockEl) clockEl.textContent = formatDuration(getExecPhaseElapsedSec());
+  const xpBar = document.getElementById('phase-xp-bar');
+  const cdTxt = document.getElementById('phase-countdown-val');
+  if (UI_STATE.restTimer && UI_STATE.restTimer.running) {
+    const total = Math.max(1, Number(UI_STATE.restTimer.totalSec) || 60);
+    const rem = Math.max(0, Number(UI_STATE.restTimer.remainingSec) || 0);
+    const pct = Math.max(0, Math.min(100, (rem / total) * 100));
+    if (xpBar) xpBar.style.width = pct.toFixed(1) + '%';
+    if (cdTxt) cdTxt.textContent = rem < 60 ? String(rem).padStart(2, '0') : formatDuration(rem);
+  }
+}
+
 function startElapsedTicker() {
   if (UI_STATE.elapsedIntervalId) clearInterval(UI_STATE.elapsedIntervalId);
   UI_STATE.elapsedIntervalId = setInterval(() => {
     const el = document.getElementById('exec-elapsed-timer');
     if (el && APP_STATE.activeSession) el.textContent = formatDuration(getActiveElapsedSeconds());
+    updateExecPhaseVisuals();
   }, 1000);
 }
 
@@ -5018,8 +5080,10 @@ function startRestTimer(seconds, onCompleteAction) {
   UI_STATE.restTimer.mode = 'rest';
   UI_STATE.restTimer.running = true;
   UI_STATE.restTimer.paused = false;
+  UI_STATE.restTimer.totalSec = Math.max(1, seconds);
   UI_STATE.restTimer.remainingSec = seconds;
   UI_STATE.restTimer.lastBeepSec = null;
+  UI_STATE.execPhase = 'rest';
   UI_STATE.restTimer.endAt = Date.now() + seconds * 1000;
   UI_STATE.restTimer.onCompleteAction = onCompleteAction || null;
   persistTimerState();
@@ -5035,8 +5099,10 @@ function startPrepTimer(seconds, onCompleteAction) {
   UI_STATE.restTimer.mode = 'prep';
   UI_STATE.restTimer.running = true;
   UI_STATE.restTimer.paused = false;
+  UI_STATE.restTimer.totalSec = Math.max(1, secs);
   UI_STATE.restTimer.remainingSec = secs;
   UI_STATE.restTimer.lastBeepSec = null;
+  if (UI_STATE.execPhase !== 'prep_initial') UI_STATE.execPhase = 'prep';
   UI_STATE.restTimer.endAt = Date.now() + secs * 1000;
   UI_STATE.restTimer.onCompleteAction = onCompleteAction || null;
   persistTimerState();
@@ -5052,14 +5118,21 @@ function finishPrepAndProceed() {
   UI_STATE.restTimer.onCompleteAction = null;
   cancelBackgroundNotification();
   persistTimerState();
-  if (act && act.type === 'next_exercise') {
+  if (act && act.type === 'start_warmup') {
+    startExecCountupPhase('warmup');
+    showToast('Vamos lá! Faça o aquecimento e clique em Concluir quando terminar.', 'info');
+    renderApp();
+    return;
+  } else if (act && act.type === 'next_exercise') {
     UI_STATE.selectedExerciseIndex = act.index;
-    showToast('Preparação concluída! Iniciando próximo exercício.', 'success');
+    startExecCountupPhase('work');
+    showToast('Vamos lá! Iniciando próximo exercício.', 'success');
   } else if (act && act.type === 'finish_workout') {
     openFinishSessionModal();
     return;
   } else {
-    showToast('Preparação concluída! Hora da próxima série.', 'success');
+    startExecCountupPhase('work');
+    showToast('Vamos lá! Hora da próxima série.', 'success');
   }
   renderApp();
 }
@@ -5129,6 +5202,7 @@ function updateExecutionTimerBanner() {
   if (lbl) lbl.textContent = UI_STATE.restTimer.mode === 'prep' ? 'Preparação (10s) — Posicione-se!' : 'Descanso Ativo';
   const editInp = document.getElementById('rest-timer-edit-input');
   if (editInp && document.activeElement !== editInp) editInp.value = UI_STATE.restTimer.remainingSec;
+  updateExecPhaseVisuals();
 }
 
 window.togglePauseExecutionAll = function() {
@@ -5137,6 +5211,7 @@ window.togglePauseExecutionAll = function() {
   if (s.status === 'in_progress') {
     s.status = 'paused';
     s.pausedAt = new Date().toISOString();
+    UI_STATE.execPhasePausedAt = Date.now();
     UI_STATE.restTimer.paused = true;
     if (UI_STATE.restTimer.running && UI_STATE.restTimer.endAt) {
       UI_STATE.restTimer.remainingSec = Math.max(1, Math.ceil((UI_STATE.restTimer.endAt - Date.now()) / 1000));
@@ -5148,6 +5223,7 @@ window.togglePauseExecutionAll = function() {
     showToast('Treino e cronômetro pausados.', 'info');
   } else {
     if (s.pausedAt) s.totalPausedMs += (Date.now() - new Date(s.pausedAt).getTime());
+    if (UI_STATE.execPhasePausedAt) { UI_STATE.execPhasePausedMs = (UI_STATE.execPhasePausedMs || 0) + (Date.now() - UI_STATE.execPhasePausedAt); UI_STATE.execPhasePausedAt = null; }
     s.pausedAt = null;
     s.status = 'in_progress';
     UI_STATE.restTimer.paused = false;
@@ -5209,6 +5285,7 @@ window.adjustRestTimer = function(d) {
     : Math.max(0, Math.ceil(((UI_STATE.restTimer.endAt || Date.now()) - Date.now()) / 1000));
   const nextRem = Math.max(3, baseRem + d);
   UI_STATE.restTimer.remainingSec = nextRem;
+  if (nextRem > (UI_STATE.restTimer.totalSec || 1)) UI_STATE.restTimer.totalSec = nextRem;
   if (!UI_STATE.restTimer.paused) {
     UI_STATE.restTimer.endAt = Date.now() + nextRem * 1000;
     scheduleBackgroundNotification(nextRem * 1000, UI_STATE.restTimer.mode === 'prep' ? '🏋️ Hora da série!' : '⏱️ Descanso concluído!', getActiveExerciseLabelForNotif(UI_STATE.restTimer.onCompleteAction));
@@ -5386,14 +5463,12 @@ function renderExecutionScreen() {
             <i data-lucide="sun" class="w-3.5 h-3.5"></i>
             <span class="hidden sm:inline">${HERO_BG.keepScreenOn ? 'Tela Ativa' : 'Tela Normal'}</span>
           </button>
-          <button type="button" onclick="togglePauseExecutionAll()" class="px-3 py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-white flex items-center gap-1">
-            <i data-lucide="${s.status === 'paused' ? 'play' : 'pause'}" class="w-3.5 h-3.5"></i> ${s.status === 'paused' ? 'Retomar' : 'Pausar'}
-          </button>
+
           <button type="button" onclick="openFinishSessionModal()" class="px-4 py-2 rounded-xl bg-accent text-white font-bold text-xs sm:text-sm">Finalizar (${totalDone}/${totalPlanned})</button>
         </div>
       </div>
 
-      <div id="rest-timer-banner" class="${UI_STATE.restTimer.running ? '' : 'hidden'} rounded-2xl ${isPrep ? 'bg-amber-950/80 border-amber-500/40' : 'bg-sky-950/80 border-sky-500/40'} border p-4 space-y-3">
+      <div id="rest-timer-banner" class="hidden rounded-2xl ${isPrep ? 'bg-amber-950/80 border-amber-500/40' : 'bg-sky-950/80 border-sky-500/40'} border p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p id="rest-timer-label" class="text-xs font-bold ${isPrep ? 'text-amber-400' : 'text-sky-400'} uppercase">${isPrep ? 'Preparação (10s) — Posicione-se!' : 'Descanso Ativo'}</p>
@@ -5454,7 +5529,22 @@ function renderExecutionScreen() {
               <button type="button" onclick="openQuickDeleteExecExerciseModal(${idx})" class="px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-xs font-semibold text-red-400 flex items-center gap-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Excluir</button>
             </div>
           </div>
-          <div>${renderMovementPreview(meta, 'h-28')}</div>
+          <div>
+            ${(() => {
+              const act = UI_STATE.restTimer && UI_STATE.restTimer.running ? UI_STATE.restTimer.onCompleteAction : null;
+              if (act && act.type === 'next_exercise' && s.exercises[act.index]) {
+                const nextMeta = getExerciseById(s.exercises[act.index].exerciseId);
+                return `
+                  <div class="space-y-1">
+                    <span class="inline-block text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Próximo Exercício</span>
+                    ${renderMovementPreview(nextMeta, 'h-28')}
+                    <p class="text-[11px] font-bold text-white truncate text-center">${escapeHtml(nextMeta.name)}</p>
+                  </div>
+                `;
+              }
+              return renderMovementPreview(meta, 'h-28');
+            })()}
+          </div>
         </div>
 
         <div class="space-y-2">
@@ -5480,12 +5570,124 @@ function renderExecutionScreen() {
           `).join('')}
         </div>
       </div>
+
+      <!-- MOSTRADOR INFERIOR DE FASE (Prepare-se / Aquecimento / Vamos lá / Descanso com barra esvaziando) -->
+      ${(() => {
+        const isRunningCountdown = Boolean(UI_STATE.restTimer && UI_STATE.restTimer.running);
+        const phase = isRunningCountdown
+          ? (UI_STATE.execPhase === 'prep_initial' ? 'prep_initial' : UI_STATE.restTimer.mode)
+          : (UI_STATE.execPhase || 'work');
+        const isPaused = s.status === 'paused' || Boolean(UI_STATE.restTimer.paused);
+        const total = Math.max(1, Number(UI_STATE.restTimer.totalSec) || 60);
+        const rem = Math.max(0, Number(UI_STATE.restTimer.remainingSec) || 0);
+        const pct = Math.max(0, Math.min(100, (rem / total) * 100));
+        const act = UI_STATE.restTimer && UI_STATE.restTimer.onCompleteAction;
+        const nextExMeta = (act && act.type === 'next_exercise' && s.exercises[act.index]) ? getExerciseById(s.exercises[act.index].exerciseId) : null;
+
+        if (isRunningCountdown) {
+          const isPrepPhase = (phase === 'prep' || phase === 'prep_initial');
+          const barBg = isPrepPhase ? 'bg-amber-500/25' : 'bg-accent/25';
+          const lblTxt = phase === 'prep_initial' ? 'Prepare-se para o Aquecimento!' : isPrepPhase ? 'Prepare-se!' : 'Descanso';
+          return `
+            <div class="relative overflow-hidden rounded-3xl bg-surface border ${isPrepPhase ? 'border-amber-500/40' : 'border-accent/40'} p-5 space-y-4 shadow-xl">
+              <!-- Barra estilo XP esvaziando -->
+              <div id="phase-xp-bar" class="absolute inset-y-0 left-0 ${barBg} transition-all duration-500 pointer-events-none" style="width:${pct.toFixed(1)}%"></div>
+              <div class="relative z-10 space-y-4">
+                <div class="flex items-center justify-between gap-3">
+                  <button type="button" onclick="adjustRestTimer(15)" class="w-12 h-12 rounded-2xl bg-bgSecondary/90 hover:bg-surfaceElevated border border-borderSubtle text-white font-mono font-extrabold text-xs flex flex-col items-center justify-center transition" title="Adicionar +15 segundos">
+                    <span>+15s</span>
+                  </button>
+                  <div class="text-center">
+                    <p id="phase-countdown-val" class="text-4xl font-extrabold font-mono text-white leading-none">${rem < 60 ? String(rem).padStart(2, '0') : formatDuration(rem)}</p>
+                    <p class="text-xs font-bold ${isPrepPhase ? 'text-amber-300' : 'text-accent'} mt-1">${lblTxt}</p>
+                  </div>
+                  <button type="button" onclick="togglePauseExecutionAll()" class="w-12 h-12 rounded-2xl bg-bgSecondary/90 hover:bg-surfaceElevated border border-borderSubtle text-white flex items-center justify-center transition" title="${isPaused ? 'Retomar' : 'Pausar'}">
+                    <i data-lucide="${isPaused ? 'play' : 'pause'}" class="w-5 h-5"></i>
+                  </button>
+                </div>
+
+                ${nextExMeta ? `
+                  <div class="p-2.5 rounded-xl bg-bgSecondary/85 border border-emerald-500/30 flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-lg bg-white overflow-hidden shrink-0 flex items-center justify-center">
+                      ${nextExMeta.gifUrl ? `<img referrerpolicy="no-referrer" src="${nextExMeta.gifUrl}" class="w-full h-full object-contain" />` : `<span class="text-[10px] text-gray-800 font-bold">GIF</span>`}
+                    </div>
+                    <div class="min-w-0">
+                      <p class="text-[10px] font-bold uppercase text-emerald-400">Próximo Exercício</p>
+                      <p class="text-xs font-bold text-white truncate">${escapeHtml(nextExMeta.name)}</p>
+                    </div>
+                  </div>
+                ` : ''}
+
+                ${UI_STATE.lastFeedback && !isPrepPhase ? `
+                  <div class="pt-2 border-t border-white/10 space-y-2">
+                    <p class="text-[11px] font-bold text-white">Como foi esta série? <span class="text-gray-400 font-normal">(calibra a sugestão de carga)</span></p>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                      ${RIR_FEELINGS.map(f => {
+                        const active = Number(UI_STATE.lastFeedback.rir) === f.rir;
+                        return `
+                          <button type="button" onclick="setLastSetFeeling(${UI_STATE.lastFeedback.exIdx}, ${UI_STATE.lastFeedback.setIdx}, ${f.rir})" class="text-left p-2 rounded-xl border transition ${active ? 'bg-accent border-accent text-white shadow' : 'bg-bgPrimary/80 border-borderSubtle text-gray-200 hover:bg-surface'}">
+                            <p class="text-[11px] font-bold leading-tight">${f.label}</p>
+                            <p class="text-[10px] ${active ? 'text-white/85' : 'text-gray-400'} mt-0.5">${f.sub}</p>
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+
+                <button type="button" onclick="skipRestTimer()" class="w-full py-3.5 rounded-2xl bg-accent hover:bg-accentHover text-white font-extrabold text-sm shadow-lg transition">
+                  Próximo
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        const isWarmup = (phase === 'warmup');
+        return `
+          <div class="rounded-3xl bg-surface border border-accent/40 p-5 space-y-4 shadow-xl text-center">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold uppercase px-2.5 py-1 rounded-full ${isWarmup ? 'bg-amber-500/15 text-amber-300' : 'bg-accent/15 text-accent'}">${isWarmup ? 'Aquecimento' : 'Em Execução'}</span>
+              <button type="button" onclick="togglePauseExecutionAll()" class="px-3 py-1.5 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border border-borderSubtle text-xs font-bold text-white flex items-center gap-1.5">
+                <i data-lucide="${isPaused ? 'play' : 'pause'}" class="w-3.5 h-3.5"></i> ${isPaused ? 'Retomar' : 'Pausar'}
+              </button>
+            </div>
+            <div>
+              <h3 class="text-2xl sm:text-3xl font-extrabold text-white">Vamos lá!</h3>
+              <p class="text-xs sm:text-sm text-gray-300 mt-1 flex items-center justify-center gap-1.5">
+                <span>${isWarmup ? 'Faça o aquecimento' : 'Faça o exercício'}</span>
+                <span class="font-mono font-bold text-accent">⏱️ <span id="exec-phase-clock">${formatDuration(getExecPhaseElapsedSec())}</span></span>
+              </p>
+            </div>
+            <button type="button" onclick="concludeCurrentExecPhase()" class="w-full py-4 rounded-2xl bg-accent hover:bg-accentHover text-white font-extrabold text-base shadow-lg transition">
+              Concluir
+            </button>
+          </div>
+        `;
+      })()}
     </div>
   `;
 }
 
 window.updateSetField = function(exIdx, setIdx, field, val) {
-  APP_STATE.activeSession.exercises[exIdx].sets[setIdx][field] = Number(val) || 0;
+  const numVal = Number(val) || 0;
+  const sets = APP_STATE.activeSession.exercises[exIdx].sets;
+  sets[setIdx][field] = numVal;
+  if (setIdx === 0 && (field === 'reps' || field === 'weight')) {
+    let copied = 0;
+    for (let i = 1; i < sets.length; i++) {
+      if (!sets[i].completed) {
+        sets[i][field] = numVal;
+        copied++;
+      }
+    }
+    markDirty();
+    if (copied > 0) {
+      renderApp();
+      showToast(`Série 1 ajustada — aplicado às demais ${copied} séries!`, 'info');
+      return;
+    }
+  }
   markDirty();
 };
 window.toggleSetCompleted = function(exIdx, setIdx) {
