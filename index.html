@@ -95,6 +95,42 @@
       50% { transform: translateY(-8px); }
     }
     .anim-lift { animation: liftBar 1.8s ease-in-out infinite; }
+
+    @keyframes syncPulse {
+      0% { box-shadow: 0 0 0 0 var(--brand-glow); border-color: var(--brand-accent); }
+      100% { box-shadow: 0 0 0 8px rgba(0, 0, 0, 0); }
+    }
+    .sync-flash { animation: syncPulse 0.55s ease-out; }
+    @keyframes heroCelebrateSlideIn {
+      0% { opacity: 0; transform: translateX(115%) scale(0.94); }
+      70% { opacity: 1; transform: translateX(-6px) scale(1.02); }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes heroCelebrateSlideOut {
+      0% { opacity: 1; transform: translateX(0) scale(1); }
+      100% { opacity: 0; transform: translateX(120%) scale(0.95); }
+    }
+    @keyframes heroShimmerSweep {
+      0% { transform: translateX(-140%) skewX(-22deg); }
+      100% { transform: translateX(240%) skewX(-22deg); }
+    }
+    .hero-celebrate-card {
+      position: relative;
+      overflow: hidden;
+      animation: heroCelebrateSlideIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45), 0 0 24px var(--brand-glow);
+    }
+    .hero-celebrate-card.leaving {
+      animation: heroCelebrateSlideOut 0.35s ease-in forwards;
+    }
+    .hero-celebrate-shimmer {
+      position: absolute;
+      inset: 0;
+      width: 48%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent);
+      animation: heroShimmerSweep 1.6s ease-in-out infinite;
+      pointer-events: none;
+    }
   </style>
 </head>
 <body class="min-h-screen bg-bgPrimary pb-24 md:pb-8">
@@ -1993,7 +2029,8 @@ function getGamificationStats() {
   const totalSessions = completed.length;
   const totalTonnage = completed.reduce((a, s) => a + calcSessionVolume(s), 0);
   const prCount = Object.keys(computeAllPRs()).length;
-  const streak = APP_STATE.gamification.streakDays || 0;
+  const smartAct = computeSmartActivityStats();
+  const streak = Math.max(APP_STATE.gamification.streakDays || 0, smartAct.effectiveMaxStreak);
   let totalCompletedSets = 0;
   let perfectWorkouts = 0;
   let restRespectedWorkouts = 0;
@@ -2036,7 +2073,7 @@ function getGamificationStats() {
   });
 
   // Fallback para sessões históricas sem xpBreakdown salvo
-  const sorted = [...completed].sort((a, b) => new Date(a.finishedAt) - new Date(b.finishedAt));
+  const sorted = [...completed].sort((a, b) => new Date(a.finishedAt || a.startedAt || 0) - new Date(b.finishedAt || b.startedAt || 0));
   const lastByEx = {};
   sorted.forEach(s => {
     const hasSaved = Boolean(s.xpBreakdown);
@@ -2081,7 +2118,15 @@ function getGamificationStats() {
     recommendedFoodsCount: Number(APP_STATE.gamification.recommendedFoodsCount) || 0,
     ocrScansCount: Number(APP_STATE.gamification.ocrScansCount) || 0,
     customFoodsCount: (APP_STATE.nutrition && Array.isArray(APP_STATE.nutrition.customFoods)) ? APP_STATE.nutrition.customFoods.length : 0,
-    bodyRegistered, arsenalMastered, phasesCompleted, cyclesCompleted
+    bodyRegistered, arsenalMastered, phasesCompleted, cyclesCompleted,
+    activeCalendarStreak: smartAct.maxActiveCalendarStreak,
+    plannedStreak: smartAct.maxPlannedStreak,
+    plannedWeeksStreak: smartAct.maxPlannedWeeksStreak,
+    standaloneCount: smartAct.standaloneCount,
+    extraRestDayCount: smartAct.extraRestDayCount,
+    weekendWorkoutsCount: smartAct.weekendWorkoutsCount,
+    weekendBothCount: smartAct.weekendBothCount,
+    fullWeek7DaysCount: smartAct.fullWeek7DaysCount
   };
 }
 
@@ -2101,7 +2146,7 @@ function getAllBadges() {
 
     { num: '11', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: '5_perfect_workouts', icon: '🛡️', title: 'Fidelidade Total', desc: '5 treinos completos sem pular nada', bonusXp: 400, unlocked: st.perfectWorkouts >= 5 },
     { num: '12', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: '10_workouts', icon: '🔧', title: 'Motor Aquecido', desc: '10 sessões de treino concluídas', bonusXp: 450, unlocked: st.totalSessions >= 10 },
-    { num: '13', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'streak_7', icon: '🔥', title: 'Chama Inabalável', desc: '7 dias consecutivos de treino', bonusXp: 500, unlocked: st.streak >= 7 },
+    { num: '13', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'streak_7', icon: '🔥', title: 'Chama Inabalável', desc: '7 dias seguidos em movimento ou na rotina (inclui avulsos e respeita descansos)', bonusXp: 500, unlocked: st.streak >= 7 },
     { num: '14', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'reps_up_10', icon: '⚙️', title: 'Motor de Resistência', desc: 'Superou repetições em 10 exercícios', bonusXp: 500, unlocked: st.totalRepsUp >= 10 },
     { num: '15', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'weight_up_10', icon: '⚡', title: 'Senhor da Sobrecarga', desc: 'Aumentou a carga em 10 exercícios', bonusXp: 550, unlocked: st.totalWeightUp >= 10 },
     { num: '16', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'cardio_20km', icon: '🚴', title: 'Velocista Escarlate', desc: 'Acumulou 20 km na bicicleta de spinning ou cardio', bonusXp: 550, unlocked: st.cardioKm >= 20 },
@@ -2121,7 +2166,7 @@ function getAllBadges() {
     { num: '29', tier: 'Prata (Guardião)', tierGroup: 'Prata', id: 'phase_2', icon: '🦁', title: 'Fase 2: Força Bruta', desc: 'Concluiu as 4 semanas da Fase 2 (Força Pura)', bonusXp: 1250, unlocked: st.phasesCompleted >= 2 },
 
     { num: '30', tier: 'Ouro (Campeão)', tierGroup: 'Ouro', id: '50_workouts', icon: '🦾', title: 'Máquina de Treinar', desc: '50 sessões de treino concluídas', bonusXp: 1400, unlocked: st.totalSessions >= 50 },
-    { num: '31', tier: 'Ouro (Campeão)', tierGroup: 'Ouro', id: 'streak_30', icon: '🔥', title: 'Imparável 30', desc: '30 dias consecutivos de treino/atividade', bonusXp: 1500, unlocked: st.streak >= 30 },
+    { num: '31', tier: 'Ouro (Campeão)', tierGroup: 'Ouro', id: 'streak_30', icon: '🔥', title: 'Imparável 30', desc: '30 dias seguidos em movimento ou na rotina (inclui avulsos e respeita descansos)', bonusXp: 1500, unlocked: st.streak >= 30 },
     { num: '32', tier: 'Ouro (Campeão)', tierGroup: 'Ouro', id: 'tonnage_50t', icon: '🔨', title: 'Digno do Martelo', desc: '50.000+ kg de volume acumulado', bonusXp: 1600, unlocked: st.totalTonnage >= 50000 },
     { num: '33', tier: 'Ouro (Campeão)', tierGroup: 'Ouro', id: 'pr_25', icon: '👑', title: 'Quebrador de Limites', desc: 'Bateu 25 Recordes Pessoais (PRs)', bonusXp: 1700, unlocked: st.prCount >= 25 },
     { num: '34', tier: 'Ouro (Campeão)', tierGroup: 'Ouro', id: '30_perfect_workouts', icon: '🎯', title: 'Disciplina de Aço', desc: '30 treinos 100% completos sem pular séries', bonusXp: 1800, unlocked: st.perfectWorkouts >= 30 },
@@ -2132,7 +2177,7 @@ function getAllBadges() {
 
     { num: '39', tier: 'Platina (Vingador)', tierGroup: 'Platina', id: '100_workouts', icon: '🏛️', title: 'Lenda da Garagem', desc: '100 sessões de treino concluídas', bonusXp: 3200, unlocked: st.totalSessions >= 100 },
     { num: '40', tier: 'Platina (Vingador)', tierGroup: 'Platina', id: 'tonnage_100t', icon: '☄️', title: 'Força de Hércules', desc: '100.000+ kg (100 toneladas) de volume acumulado', bonusXp: 3500, unlocked: st.totalTonnage >= 100000 },
-    { num: '41', tier: 'Platina (Vingador)', tierGroup: 'Platina', id: 'streak_60', icon: '🦇', title: 'Cavaleiro das Sombras', desc: '60 dias consecutivos de disciplina sem falhar na rotina', bonusXp: 3800, unlocked: st.streak >= 60 },
+    { num: '41', tier: 'Platina (Vingador)', tierGroup: 'Platina', id: 'streak_60', icon: '🦇', title: 'Cavaleiro das Sombras', desc: '60 dias seguidos de disciplina (inclui treinos avulsos e respeita descansos)', bonusXp: 3800, unlocked: st.streak >= 60 },
     { num: '42', tier: 'Platina (Vingador)', tierGroup: 'Platina', id: '60_perfect_workouts', icon: '💎', title: 'Corpo de Diamante', desc: '60 treinos 100% completos sem pular séries', bonusXp: 4000, unlocked: st.perfectWorkouts >= 60 },
     { num: '43', tier: 'Platina (Vingador)', tierGroup: 'Platina', id: 'weight_up_100', icon: '⚡', title: 'Sobrecarga Cósmica', desc: 'Aumentou a carga em 100 exercícios', bonusXp: 4200, unlocked: st.totalWeightUp >= 100 },
     { num: '44', tier: 'Platina (Vingador)', tierGroup: 'Platina', id: 'pr_50', icon: '👑', title: 'Monarca dos PRs', desc: 'Bateu 50 Recordes Pessoais (PRs)', bonusXp: 4500, unlocked: st.prCount >= 50 },
@@ -2140,7 +2185,7 @@ function getAllBadges() {
 
     { num: '46', tier: 'Diamante (Lenda)', tierGroup: 'Diamante', id: 'tonnage_250t', icon: '🌌', title: 'Titã Cósmico', desc: '250.000+ kg (250 toneladas) de volume acumulado', bonusXp: 5500, unlocked: st.totalTonnage >= 250000 },
     { num: '47', tier: 'Diamante (Lenda)', tierGroup: 'Diamante', id: '200_workouts', icon: '⚔️', title: 'Veterano de Guerra', desc: '200 sessões de treino concluídas', bonusXp: 6000, unlocked: st.totalSessions >= 200 },
-    { num: '48', tier: 'Diamante (Lenda)', tierGroup: 'Diamante', id: 'streak_100', icon: '🔥', title: 'Fênix Imortal', desc: '100 dias consecutivos de treino/atividade', bonusXp: 6500, unlocked: st.streak >= 100 },
+    { num: '48', tier: 'Diamante (Lenda)', tierGroup: 'Diamante', id: 'streak_100', icon: '🔥', title: 'Fênix Imortal', desc: '100 dias seguidos em movimento ou na rotina (inclui avulsos e respeita descansos)', bonusXp: 6500, unlocked: st.streak >= 100 },
     { num: '49', tier: 'Diamante (Lenda)', tierGroup: 'Diamante', id: '100_perfect_workouts', icon: '🛡️', title: 'Égide Invencível', desc: '100 treinos 100% completos sem pular séries', bonusXp: 7000, unlocked: st.perfectWorkouts >= 100 },
     { num: '50', tier: 'Diamante (Lenda)', tierGroup: 'Diamante', id: 'tonnage_500t', icon: '🌞', title: 'Filho de Krypton', desc: '500.000+ kg (500 toneladas) de volume acumulado', bonusXp: 8000, unlocked: st.totalTonnage >= 500000 },
 
@@ -2162,8 +2207,23 @@ function getAllBadges() {
     { num: '66', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'ocr_scan_10', icon: '🔬', title: 'Scanner de Elite', desc: 'Escaneou 10 rótulos nutricionais com a câmera (OCR)', bonusXp: 600, unlocked: st.ocrScansCount >= 10 },
     { num: '67', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'custom_food_5', icon: '📚', title: 'Curador da Despensa', desc: 'Salvou 5 alimentos próprios ou escaneados na Biblioteca', bonusXp: 450, unlocked: st.customFoodsCount >= 5 }
   ];
+  // Novas conquistas: Treinos Avulsos, Dia de Descanso Extra, Fim de Semana e Consistência Programada
+  list.push(
+    { num: '68', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'avulso_1', icon: '🏃', title: 'Sem Desculpas', desc: 'Registrou seu 1º treino avulso ou importado de outro app', bonusXp: 150, unlocked: st.standaloneCount >= 1 },
+    { num: '69', tier: 'Prata (Guardião)', tierGroup: 'Prata', id: 'avulso_5', icon: '🧭', title: 'Atleta Híbrido', desc: 'Registrou 5 treinos avulsos ou de outros apps somados à rotina', bonusXp: 400, unlocked: st.standaloneCount >= 5 },
+    { num: '70', tier: 'Ouro (Campeão)', tierGroup: 'Ouro', id: 'avulso_15', icon: '🌍', title: 'Movimento Livre', desc: 'Registrou 15 treinos avulsos ou externos em sua jornada', bonusXp: 900, unlocked: st.standaloneCount >= 15 },
+    { num: '71', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'extra_day_1', icon: '⚡', title: 'Bônus de Energia', desc: 'Treinou (ou registrou avulso) em um dia que seria de descanso', bonusXp: 200, unlocked: st.extraRestDayCount >= 1 },
+    { num: '72', tier: 'Prata (Guardião)', tierGroup: 'Prata', id: 'extra_day_5', icon: '🚀', title: 'Fora da Curva', desc: 'Completou 5 treinos extras em dias programados de descanso', bonusXp: 600, unlocked: st.extraRestDayCount >= 5 },
+    { num: '73', tier: 'Bronze (Vigilante)', tierGroup: 'Bronze', id: 'weekend_1', icon: '☀️', title: 'Guerreiro de Fim de Semana', desc: 'Registrou um treino (regular ou avulso) no sábado ou domingo', bonusXp: 200, unlocked: st.weekendWorkoutsCount >= 1 },
+    { num: '74', tier: 'Prata (Guardião)', tierGroup: 'Prata', id: 'weekend_both', icon: '🔥', title: 'Dobradinha do Fim de Semana', desc: 'Treinou no sábado e no domingo na mesma semana', bonusXp: 450, unlocked: st.weekendBothCount >= 1 },
+    { num: '75', tier: 'Ouro (Campeão)', tierGroup: 'Ouro', id: 'weekend_10', icon: '🏅', title: 'Fim de Semana Ativo', desc: 'Completou 10 treinos em sábados ou domingos', bonusXp: 950, unlocked: st.weekendWorkoutsCount >= 10 },
+    { num: '76', tier: 'Prata (Guardião)', tierGroup: 'Prata', id: 'active_7_week', icon: '📅', title: 'Semana 7/7 em Movimento', desc: 'Manteve-se ativo todos os 7 dias da semana (incluindo avulsos)', bonusXp: 700, unlocked: st.fullWeek7DaysCount >= 1 || st.activeCalendarStreak >= 7 },
+    { num: '77', tier: 'Prata (Guardião)', tierGroup: 'Prata', id: 'planned_2w', icon: '⏱️', title: 'Ritmo de Relógio', desc: 'Cumpriu 2 semanas seguidas sem falhar no plano (respeitando descansos)', bonusXp: 550, unlocked: st.plannedWeeksStreak >= 2 },
+    { num: '78', tier: 'Ouro (Campeão)', tierGroup: 'Ouro', id: 'planned_4w', icon: '🛡️', title: 'Mês Blindado', desc: 'Cumpriu 4 semanas seguidas respeitando seu plano e dias de descanso', bonusXp: 1200, unlocked: st.plannedWeeksStreak >= 4 },
+    { num: '79', tier: 'Platina (Vingador)', tierGroup: 'Platina', id: 'planned_8w', icon: '👑', title: 'Disciplina Inabalável', desc: 'Cumpriu 8 semanas seguidas de treino programado sem falhar', bonusXp: 2400, unlocked: st.plannedWeeksStreak >= 8 }
+  );
   const allUnlocked = list.every(b => b.unlocked);
-  list.push({ num: '68', tier: 'Mítico (Semideus)', tierGroup: 'Mítico', id: 'olympus_pantheon', icon: '🌟', title: 'Panteão do Olimpo', desc: `Desbloqueou todas as outras ${list.length} conquistas do HERO GYM`, bonusXp: 25000, unlocked: allUnlocked });
+  list.push({ num: '80', tier: 'Mítico (Semideus)', tierGroup: 'Mítico', id: 'olympus_pantheon', icon: '🌟', title: 'Panteão do Olimpo', desc: `Desbloqueou todas as outras ${list.length} conquistas do HERO GYM`, bonusXp: 25000, unlocked: allUnlocked });
   return list;
 }
 
@@ -2181,26 +2241,198 @@ function awardNewBadges() {
 }
 
 
+function toLocalIsoDate(dt) {
+  const d = dt instanceof Date ? dt : new Date(dt);
+  if (isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
+function getSessionLocalDateKey(s) {
+  if (!s) return '';
+  if (s.date && /^\d{4}-\d{2}-\d{2}$/.test(String(s.date))) return String(s.date);
+  return toLocalIsoDate(s.finishedAt || s.startedAt || new Date());
+}
+
+function getPlannedWeekdaySet() {
+  const map = {
+    'domingo': 0, 'dom': 0,
+    'segunda-feira': 1, 'segunda': 1, 'seg': 1,
+    'terça-feira': 2, 'terca-feira': 2, 'terça': 2, 'terca': 2, 'ter': 2,
+    'quarta-feira': 3, 'quarta': 3, 'qua': 3,
+    'quinta-feira': 4, 'quinta': 4, 'qui': 4,
+    'sexta-feira': 5, 'sexta': 5, 'sex': 5,
+    'sábado': 6, 'sabado': 6, 'sáb': 6, 'sab': 6
+  };
+  const sel = (APP_STATE && APP_STATE.activeProgram && Array.isArray(APP_STATE.activeProgram.selectedDays))
+    ? APP_STATE.activeProgram.selectedDays : [];
+  const set = new Set();
+  sel.forEach(d => {
+    const k = String(d || '').trim().toLowerCase();
+    if (map[k] !== undefined) set.add(map[k]);
+  });
+  if (set.size === 0) [1, 2, 3, 4, 5].forEach(n => set.add(n));
+  return set;
+}
+
+function computeSmartActivityStats() {
+  const completed = (APP_STATE && Array.isArray(APP_STATE.sessions))
+    ? APP_STATE.sessions.filter(s => s && s.status === 'completed') : [];
+  const plannedSet = getPlannedWeekdaySet();
+  const todayKey = toLocalIsoDate(new Date());
+
+  const dateMap = new Map(); // iso -> { hasRegular, hasStandalone, count }
+  let standaloneCount = 0;
+
+  completed.forEach(s => {
+    const k = getSessionLocalDateKey(s);
+    if (!k) return;
+    const isAvulso = Boolean(s.standalone || s.workoutId === 'standalone');
+    if (isAvulso) standaloneCount++;
+    if (!dateMap.has(k)) dateMap.set(k, { hasRegular: false, hasStandalone: false, count: 0 });
+    const entry = dateMap.get(k);
+    entry.count++;
+    if (isAvulso) entry.hasStandalone = true;
+    else entry.hasRegular = true;
+  });
+
+  const sortedDates = Array.from(dateMap.keys()).sort();
+  if (sortedDates.length === 0) {
+    return {
+      curActiveCalendarStreak: 0, maxActiveCalendarStreak: 0,
+      curPlannedStreak: 0, maxPlannedStreak: 0,
+      effectiveCurrentStreak: 0, effectiveMaxStreak: 0,
+      plannedWeeksStreak: 0, maxPlannedWeeksStreak: 0,
+      standaloneCount: 0, extraRestDayCount: 0,
+      weekendWorkoutsCount: 0, weekendBothCount: 0, fullWeek7DaysCount: 0
+    };
+  }
+
+  let extraRestDayCount = 0;
+  let weekendWorkoutsCount = 0;
+  const weekBuckets = new Map(); // mondayIso -> { dates: Set, sat: bool, sun: bool }
+
+  sortedDates.forEach(iso => {
+    const dt = new Date(iso + 'T12:00:00');
+    const dow = dt.getDay(); // 0=Sun..6=Sat
+    if (!plannedSet.has(dow)) extraRestDayCount++;
+    if (dow === 0 || dow === 6) weekendWorkoutsCount++;
+
+    const diffToMon = (dow === 0 ? -6 : 1 - dow);
+    const mon = new Date(dt);
+    mon.setDate(dt.getDate() + diffToMon);
+    const monKey = toLocalIsoDate(mon);
+    if (!weekBuckets.has(monKey)) weekBuckets.set(monKey, { dates: new Set(), sat: false, sun: false });
+    const wb = weekBuckets.get(monKey);
+    wb.dates.add(iso);
+    if (dow === 6) wb.sat = true;
+    if (dow === 0) wb.sun = true;
+  });
+
+  // Walk calendar day-by-day from first workout to max(lastDate, todayKey)
+  const firstDt = new Date(sortedDates[0] + 'T12:00:00');
+  const endKey = sortedDates[sortedDates.length - 1] > todayKey ? sortedDates[sortedDates.length - 1] : todayKey;
+  const endDt = new Date(endKey + 'T12:00:00');
+
+  let curCal = 0, maxCal = 0;
+  let curPlan = 0, maxPlan = 0;
+  const cursor = new Date(firstDt);
+
+  while (cursor <= endDt) {
+    const iso = toLocalIsoDate(cursor);
+    const dow = cursor.getDay();
+    const active = dateMap.has(iso);
+
+    if (active) {
+      curCal += 1;
+      if (curCal > maxCal) maxCal = curCal;
+      curPlan += 1;
+      if (curPlan > maxPlan) maxPlan = curPlan;
+    } else {
+      // Only break current streaks on days strictly before today (today is still in progress)
+      if (iso < todayKey) {
+        curCal = 0;
+        if (plannedSet.has(dow)) {
+          curPlan = 0;
+        }
+      }
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  let weekendBothCount = 0;
+  let fullWeek7DaysCount = 0;
+  weekBuckets.forEach(wb => {
+    if (wb.sat && wb.sun) weekendBothCount++;
+    if (wb.dates.size >= 7) fullWeek7DaysCount++;
+  });
+
+  // Consecutive planned weeks meeting the user's weekly frequency target
+  const targetDaysPerWeek = Math.max(1, plannedSet.size);
+  const allMonKeys = Array.from(weekBuckets.keys()).sort();
+  let curWStreak = 0, maxWStreak = 0;
+  let prevMonTime = null;
+  allMonKeys.forEach(mk => {
+    const wb = weekBuckets.get(mk);
+    const mkTime = new Date(mk + 'T12:00:00').getTime();
+    const isConsecutiveWeek = prevMonTime !== null && Math.round((mkTime - prevMonTime) / 86400000) === 7;
+    if (wb.dates.size >= targetDaysPerWeek) {
+      curWStreak = isConsecutiveWeek ? (curWStreak + 1) : 1;
+      if (curWStreak > maxWStreak) maxWStreak = curWStreak;
+    } else {
+      curWStreak = 0;
+    }
+    prevMonTime = mkTime;
+  });
+
+  return {
+    curActiveCalendarStreak: curCal,
+    maxActiveCalendarStreak: maxCal,
+    curPlannedStreak: curPlan,
+    maxPlannedStreak: maxPlan,
+    effectiveCurrentStreak: Math.max(curCal, curPlan),
+    effectiveMaxStreak: Math.max(maxCal, maxPlan),
+    plannedWeeksStreak: curWStreak,
+    maxPlannedWeeksStreak: maxWStreak,
+    standaloneCount,
+    extraRestDayCount,
+    weekendWorkoutsCount,
+    weekendBothCount,
+    fullWeek7DaysCount
+  };
+}
+
+function syncSmartStreakState() {
+  if (!APP_STATE || !APP_STATE.gamification) return 0;
+  const act = computeSmartActivityStats();
+  APP_STATE.gamification.streakDays = act.effectiveCurrentStreak;
+  return act.effectiveCurrentStreak;
+}
+
 function getCurrentWeekDaysStrip() {
   const now = new Date();
   const dayOfWeek = now.getDay(); // 0=Dom, 1=Seg...
   const diffToMon = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek);
   const monday = new Date(now);
   monday.setDate(now.getDate() + diffToMon);
-  monday.setHours(0,0,0,0);
+  monday.setHours(12,0,0,0);
 
   const labels = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
   const completedDates = new Set(
     APP_STATE.sessions
-      .filter(s => s.status === 'completed')
-      .map(s => new Date(s.finishedAt || s.startedAt).toISOString().slice(0, 10))
+      .filter(s => s && s.status === 'completed')
+      .map(s => getSessionLocalDateKey(s))
+      .filter(Boolean)
   );
+  const todayIso = toLocalIsoDate(now);
 
   return labels.map((lbl, i) => {
     const d = new Date(monday);
     d.setDate(monday.getDate() + i);
-    const iso = d.toISOString().slice(0, 10);
-    const isToday = iso === now.toISOString().slice(0, 10);
+    const iso = toLocalIsoDate(d);
+    const isToday = iso === todayIso;
     const trained = completedDates.has(iso);
     return { label: lbl, dayNum: d.getDate(), iso, isToday, trained };
   });
@@ -2641,14 +2873,23 @@ window.openGifZoomModal = function(src, title) {
   `);
 };
 
+window.openGifZoomModalById = function(exId) {
+  const ex = getExerciseById(exId);
+  if (!ex || !ex.gifUrl) {
+    showToast('GIF não disponível para este exercício.', 'info');
+    return;
+  }
+  openGifZoomModal(ex.gifUrl, ex.name);
+};
+
 function renderMovementPreview(ex, sizeClass) {
   const cls = sizeClass || 'h-36';
   if (ex.gifUrl) {
     return `
-      <div onclick="event.stopPropagation(); openGifZoomModal('${ex.gifUrl}', '${escapeHtml(ex.name).replace(/'/g, "\'")}')" class="relative ${cls} w-full rounded-xl bg-bgSecondary border border-borderSubtle hover:border-accent/60 overflow-hidden flex items-center justify-center cursor-zoom-in transition group" title="Toque para ampliar">
+      <div onclick="event.stopPropagation(); openGifZoomModalById('${ex.id}')" class="relative ${cls} w-full rounded-xl bg-white border border-borderSubtle hover:border-accent/60 overflow-hidden flex items-center justify-center cursor-zoom-in transition group" title="Toque para ampliar">
         <img referrerpolicy="no-referrer" loading="lazy" src="${ex.gifUrl}" alt="${escapeHtml(ex.name)}" class="max-h-full max-w-full object-contain" onerror="handleGifError(this, '${ex.driveId || ''}')" />
         <div class="hidden flex-col items-center justify-center text-gray-400 text-xs p-3">${renderSvgAnimation(ex.pattern)}<span>Prévia vetorial</span></div>
-        <span class="absolute bottom-1.5 right-1.5 text-[10px] px-1.5 py-0.5 rounded bg-black/75 text-emerald-400 font-semibold flex items-center gap-1">🔍 Ampliar</span>
+        <button type="button" onclick="event.stopPropagation(); openGifZoomModalById('${ex.id}')" class="absolute bottom-1.5 right-1.5 text-[10px] px-2 py-0.5 rounded-lg bg-black/80 hover:bg-black text-white font-bold flex items-center gap-1 shadow">🔍 Ampliar</button>
       </div>
     `;
   }
@@ -3781,8 +4022,8 @@ function renderWorkoutScreen() {
       <!-- Sub-tabs: Plano Personalizado (Fases) | Meus Treinos | Sugestões -->
       <div class="flex gap-2 overflow-x-auto pb-1">
         <button type="button" onclick="UI_STATE.workoutSubTab='program'; UI_STATE.selectedProgramDay=null; renderApp();" class="shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition ${sub==='program' ? `bg-gradient-to-r ${accentGrad} text-white shadow` : 'bg-surface border border-borderSubtle text-gray-300'}">Plano Personalizado (12 Sem)</button>
-        <button type="button" onclick="UI_STATE.workoutSubTab='my_plans'; renderApp();" class="shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition ${sub==='my_plans' ? `bg-gradient-to-r ${accentGrad} text-white shadow` : 'bg-surface border border-borderSubtle text-gray-300'}">Meus Treinos (${APP_STATE.workoutPlans.length})</button>
-        <button type="button" onclick="UI_STATE.workoutSubTab='suggestions'; renderApp();" class="shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition ${sub==='suggestions' ? `bg-gradient-to-r ${accentGrad} text-white shadow` : 'bg-surface border border-borderSubtle text-gray-300'}">Sugestões de Fichas (${SUGGESTED_TEMPLATES.length})</button>
+        <button type="button" onclick="UI_STATE.workoutSubTab='my_plans'; renderApp();" class="shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition ${sub==='my_plans' ? `bg-gradient-to-r ${accentGrad} text-white shadow` : 'bg-surface border border-borderSubtle text-gray-300'}">Meus Treinos (${APP_STATE.workoutPlans.length}/5)</button>
+        <button type="button" onclick="UI_STATE.workoutSubTab='suggestions'; renderApp();" class="shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition ${sub==='suggestions' ? `bg-gradient-to-r ${accentGrad} text-white shadow` : 'bg-surface border border-borderSubtle text-gray-300'}">Sugestões de Fichas (${typeof getDynamicSuggestedTemplates === 'function' ? getDynamicSuggestedTemplates().length : SUGGESTED_TEMPLATES.length})</button>
       </div>
 
       ${sub === 'program' ? renderPeriodizedProgramView(accentGrad) : sub === 'my_plans' ? `
@@ -4736,6 +4977,8 @@ window.saveStandaloneExercise = function() {
   };
   APP_STATE.sessions.push(sess);
   APP_STATE.gamification.xp = (Number(APP_STATE.gamification.xp) || 0) + 120;
+  syncSmartStreakState();
+  if (typeof awardNewBadges === 'function') awardNewBadges();
   syncNutritionTargetsFromProfile();
   const { newlyUnlocked } = awardNewBadges();
   markDirty(); closeModal(); renderApp();
@@ -5351,10 +5594,30 @@ window.openQuickEditExecExerciseModal = function(exIdx) {
             </button>
           `).join('')}
         </div>
-        <div class="grid grid-cols-2 gap-3 pt-1">
-          <div><label class="block text-gray-400 mb-1">Séries</label><input id="qedit-sets" type="number" min="1" max="10" value="${cur.sets.length}" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
-          <div><label class="block text-gray-400 mb-1">Descanso (seg)</label><input id="qedit-rest" type="number" min="15" max="300" step="15" value="${cur.planConfig.restSeconds||90}" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
-        </div>
+        ${(() => {
+          const curMode = getExecExerciseMode(cur, curEx);
+          const s1 = cur.sets[0] || { weight: 0, reps: 12 };
+          return `
+            <div class="pt-1 space-y-2.5">
+              <div>
+                <label class="block text-gray-400 mb-1">Tipo de Medição</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" id="qedit-mode-reps" onclick="setQuickEditMode('reps')" class="py-2 rounded-xl border font-bold transition ${curMode !== 'time' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle'}">Repetições (reps)</button>
+                  <button type="button" id="qedit-mode-time" onclick="setQuickEditMode('time')" class="py-2 rounded-xl border font-bold transition ${curMode === 'time' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle'}">Tempo (seg)</button>
+                </div>
+                <input type="hidden" id="qedit-mode" value="${curMode === 'time' ? 'time' : 'reps'}" />
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div><label class="block text-gray-400 mb-1">Séries</label><input id="qedit-sets" type="number" min="1" max="10" value="${cur.sets.length}" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+                <div><label id="qedit-qty-lbl" class="block text-gray-400 mb-1">${curMode === 'time' ? 'Tempo (seg)' : 'Repetições'}</label><input id="qedit-qty" type="number" min="1" max="600" value="${s1.reps || 12}" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div><label class="block text-gray-400 mb-1">Carga (kg)</label><input id="qedit-weight" type="number" min="0" step="0.5" value="${s1.weight || 0}" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+                <div><label class="block text-gray-400 mb-1">Descanso (seg)</label><input id="qedit-rest" type="number" min="10" max="600" step="5" value="${cur.planConfig.restSeconds||60}" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white font-mono" /></div>
+              </div>
+            </div>
+          `;
+        })()}
       </div>
       <div class="flex flex-col sm:flex-row gap-2 pt-2 border-t border-borderSubtle">
         <button type="button" onclick="applyQuickEditExec(${exIdx}, false)" class="flex-1 py-2.5 px-3 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-white">Salvar só para este treino</button>
@@ -5369,19 +5632,35 @@ window.applyQuickEditExec = function(exIdx, saveAll) {
   if (!s) return;
   const newId = document.getElementById('qedit-ex-id').value;
   const newSetsCount = Math.max(1, Number(document.getElementById('qedit-sets').value) || 3);
-  const newRest = Math.max(15, Number(document.getElementById('qedit-rest').value) || 90);
+  const newRest = Math.max(10, Number(document.getElementById('qedit-rest').value) || 60);
+  const newModeEl = document.getElementById('qedit-mode');
+  const newQtyEl = document.getElementById('qedit-qty');
+  const newWtEl = document.getElementById('qedit-weight');
+  const newMode = newModeEl ? newModeEl.value : 'reps';
+  const newQty = Math.max(1, Math.round(Number(newQtyEl ? newQtyEl.value : 12) || 12));
+  const newWt = Math.max(0, Number(newWtEl ? newWtEl.value : 0) || 0);
   const oldId = s.exercises[exIdx].exerciseId;
 
   s.exercises[exIdx].exerciseId = newId;
   s.exercises[exIdx].planConfig.restSeconds = newRest;
   s.exercises[exIdx].planConfig.setsTarget = newSetsCount;
+  s.exercises[exIdx].planConfig.measureMode = newMode;
+  s.exercises[exIdx].planConfig.repsMin = newQty;
+  s.exercises[exIdx].planConfig.repsMax = newQty;
+  s.exercises[exIdx].planConfig.targetWeightKg = newWt;
   while (s.exercises[exIdx].sets.length < newSetsCount) {
-    const last = s.exercises[exIdx].sets[s.exercises[exIdx].sets.length - 1] || { weight: 20, reps: 10, rir: 2 };
-    s.exercises[exIdx].sets.push({ setNumber: s.exercises[exIdx].sets.length + 1, weight: last.weight, reps: last.reps, rir: last.rir, completed: false });
+    s.exercises[exIdx].sets.push({ setNumber: s.exercises[exIdx].sets.length + 1, weight: newWt, reps: newQty, rir: 2, completed: false });
   }
   if (s.exercises[exIdx].sets.length > newSetsCount) {
     s.exercises[exIdx].sets = s.exercises[exIdx].sets.slice(0, newSetsCount);
   }
+  s.exercises[exIdx].sets.forEach((st, i) => {
+    st.setNumber = i + 1;
+    if (!st.completed) {
+      st.reps = newQty;
+      st.weight = newWt;
+    }
+  });
 
   if (saveAll) {
     APP_STATE.workoutPlans.forEach(pl => {
@@ -5548,26 +5827,46 @@ function renderExecutionScreen() {
         </div>
 
         <div class="space-y-2">
-          ${cur.sets.map((st, sIdx) => `
-            <div class="grid grid-cols-12 gap-2 items-center p-2 rounded-xl border ${st.completed ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-bgSecondary border-borderSubtle'}">
-              <div class="col-span-2 font-mono font-bold text-sm text-gray-300 pl-1">#${st.setNumber}</div>
-              <div class="col-span-4">
-                <div class="flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-surface border border-borderSubtle">
-                  <input type="number" step="0.5" value="${st.weight}" onchange="updateSetField(${idx}, ${sIdx}, 'weight', this.value)" class="w-full min-w-0 bg-transparent text-white font-mono text-sm font-bold text-right focus:outline-none" />
-                  <span class="text-xs font-semibold text-gray-400 shrink-0">${meta.primaryMuscle === 'Cardio' ? 'km' : 'kg'}</span>
+          ${(() => {
+            const exMode = getExecExerciseMode(cur, meta);
+            const qtyUnit = exMode === 'cardio' ? 'min' : exMode === 'time' ? 'seg' : 'reps';
+            const wtUnit = exMode === 'cardio' ? 'km' : 'kg';
+            const qtyStep = (exMode === 'time' || exMode === 'cardio') ? 5 : 1;
+            const wtStep = exMode === 'cardio' ? 0.5 : 2.5;
+            return `
+              <div class="flex items-center justify-between text-[11px] text-gray-400 px-1">
+                <span>Edite a <strong class="text-accent">Série #1</strong> → replica nas demais em tempo real</span>
+                <span class="font-mono">${cur.sets.length} séries</span>
+              </div>
+              ${cur.sets.map((st, sIdx) => `
+                <div class="grid grid-cols-12 gap-1.5 items-center p-2 rounded-xl border ${st.completed ? 'bg-emerald-500/10 border-emerald-500/35' : sIdx === 0 ? 'bg-bgSecondary border-accent/40' : 'bg-bgSecondary border-borderSubtle'}">
+                  <div class="col-span-1 text-center font-mono font-extrabold text-xs ${sIdx === 0 ? 'text-accent' : 'text-gray-400'}">#${st.setNumber}</div>
+                  <div class="col-span-4">
+                    <div class="set-field-box flex items-center justify-between gap-0.5 px-1.5 py-1.5 rounded-lg bg-surface border border-borderSubtle">
+                      <button type="button" onclick="stepExecSetField(${idx}, ${sIdx}, 'weight', -${wtStep})" class="w-6 h-6 rounded bg-bgSecondary text-gray-300 font-bold text-xs hover:text-white shrink-0">−</button>
+                      <input id="inp-exec-${idx}-${sIdx}-weight" type="number" step="0.5" value="${st.weight}" oninput="onExecSetFieldInput(${idx}, ${sIdx}, 'weight', this.value, false)" onchange="onExecSetFieldInput(${idx}, ${sIdx}, 'weight', this.value, true)" class="w-10 min-w-0 bg-transparent text-white font-mono text-xs sm:text-sm font-bold text-center focus:outline-none" />
+                      <span class="text-[10px] font-semibold text-gray-400 shrink-0">${wtUnit}</span>
+                      <button type="button" onclick="stepExecSetField(${idx}, ${sIdx}, 'weight', ${wtStep})" class="w-6 h-6 rounded bg-bgSecondary text-gray-300 font-bold text-xs hover:text-white shrink-0">+</button>
+                    </div>
+                  </div>
+                  <div class="col-span-5">
+                    <div class="set-field-box flex items-center justify-between gap-0.5 px-1.5 py-1.5 rounded-lg bg-surface border border-borderSubtle">
+                      <button type="button" onclick="stepExecSetField(${idx}, ${sIdx}, 'reps', -${qtyStep})" class="w-6 h-6 rounded bg-bgSecondary text-gray-300 font-bold text-xs hover:text-white shrink-0">−</button>
+                      <input id="inp-exec-${idx}-${sIdx}-reps" type="number" value="${st.reps}" oninput="onExecSetFieldInput(${idx}, ${sIdx}, 'reps', this.value, false)" onchange="onExecSetFieldInput(${idx}, ${sIdx}, 'reps', this.value, true)" class="w-10 min-w-0 bg-transparent text-white font-mono text-xs sm:text-sm font-bold text-center focus:outline-none" />
+                      <span class="text-[10px] font-semibold text-gray-400 shrink-0">${qtyUnit}</span>
+                      <button type="button" onclick="stepExecSetField(${idx}, ${sIdx}, 'reps', ${qtyStep})" class="w-6 h-6 rounded bg-bgSecondary text-gray-300 font-bold text-xs hover:text-white shrink-0">+</button>
+                    </div>
+                  </div>
+                  <div class="col-span-2 flex justify-end">
+                    <button type="button" onclick="toggleSetCompleted(${idx}, ${sIdx})" class="w-9 h-9 rounded-xl flex items-center justify-center ${st.completed ? 'bg-accent text-white' : 'bg-surfaceElevated text-gray-400 border border-borderSubtle'}"><i data-lucide="check" class="w-4 h-4"></i></button>
+                  </div>
                 </div>
-              </div>
-              <div class="col-span-4">
-                <div class="flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-surface border border-borderSubtle">
-                  <input type="number" value="${st.reps}" onchange="updateSetField(${idx}, ${sIdx}, 'reps', this.value)" class="w-full min-w-0 bg-transparent text-white font-mono text-sm font-bold text-right focus:outline-none" />
-                  <span class="text-xs font-semibold text-gray-400 shrink-0">${meta.primaryMuscle === 'Cardio' ? 'min' : 'reps'}</span>
-                </div>
-              </div>
-              <div class="col-span-2 flex justify-end">
-                <button type="button" onclick="toggleSetCompleted(${idx}, ${sIdx})" class="w-10 h-10 rounded-xl flex items-center justify-center ${st.completed ? 'bg-accent text-white' : 'bg-surfaceElevated text-gray-400 border border-borderSubtle'}"><i data-lucide="check" class="w-5 h-5"></i></button>
-              </div>
-            </div>
-          `).join('')}
+              `).join('')}
+              <button type="button" onclick="addExecSetToExercise(${idx})" class="w-full py-2 rounded-xl border border-dashed border-borderSubtle hover:border-accent text-xs font-bold text-accent flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Adicionar série
+              </button>
+            `;
+          })()}
         </div>
       </div>
 
@@ -5586,10 +5885,10 @@ function renderExecutionScreen() {
 
         if (isRunningCountdown) {
           const isPrepPhase = (phase === 'prep' || phase === 'prep_initial');
-          const barBg = isPrepPhase ? 'bg-amber-500/25' : 'bg-accent/25';
+          const barBg = 'bg-accent/25';
           const lblTxt = phase === 'prep_initial' ? 'Prepare-se para o Aquecimento!' : isPrepPhase ? 'Prepare-se!' : 'Descanso';
           return `
-            <div class="relative overflow-hidden rounded-3xl bg-surface border ${isPrepPhase ? 'border-amber-500/40' : 'border-accent/40'} p-5 space-y-4 shadow-xl">
+            <div class="relative overflow-hidden rounded-3xl bg-surface border border-accent/45 p-5 space-y-4 shadow-xl">
               <!-- Barra estilo XP esvaziando -->
               <div id="phase-xp-bar" class="absolute inset-y-0 left-0 ${barBg} transition-all duration-500 pointer-events-none" style="width:${pct.toFixed(1)}%"></div>
               <div class="relative z-10 space-y-4">
@@ -5599,7 +5898,7 @@ function renderExecutionScreen() {
                   </button>
                   <div class="text-center">
                     <p id="phase-countdown-val" class="text-4xl font-extrabold font-mono text-white leading-none">${rem < 60 ? String(rem).padStart(2, '0') : formatDuration(rem)}</p>
-                    <p class="text-xs font-bold ${isPrepPhase ? 'text-amber-300' : 'text-accent'} mt-1">${lblTxt}</p>
+                    <p class="text-xs font-bold text-accent mt-1">${lblTxt}</p>
                   </div>
                   <button type="button" onclick="togglePauseExecutionAll()" class="w-12 h-12 rounded-2xl bg-bgSecondary/90 hover:bg-surfaceElevated border border-borderSubtle text-white flex items-center justify-center transition" title="${isPaused ? 'Retomar' : 'Pausar'}">
                     <i data-lucide="${isPaused ? 'play' : 'pause'}" class="w-5 h-5"></i>
@@ -5608,8 +5907,9 @@ function renderExecutionScreen() {
 
                 ${nextExMeta ? `
                   <div class="p-2.5 rounded-xl bg-bgSecondary/85 border border-emerald-500/30 flex items-center gap-3">
-                    <div class="w-11 h-11 rounded-lg bg-white overflow-hidden shrink-0 flex items-center justify-center">
+                    <div onclick="event.stopPropagation(); openGifZoomModalById('${nextExMeta.id}')" class="relative w-12 h-12 rounded-lg bg-white overflow-hidden shrink-0 flex items-center justify-center cursor-zoom-in border border-borderSubtle" title="Toque para ampliar o GIF">
                       ${nextExMeta.gifUrl ? `<img referrerpolicy="no-referrer" src="${nextExMeta.gifUrl}" class="w-full h-full object-contain" />` : `<span class="text-[10px] text-gray-800 font-bold">GIF</span>`}
+                      <span class="absolute bottom-0.5 right-0.5 text-[8px] px-1 rounded bg-black/75 text-white">🔍</span>
                     </div>
                     <div class="min-w-0">
                       <p class="text-[10px] font-bold uppercase text-emerald-400">Próximo Exercício</p>
@@ -5657,6 +5957,14 @@ function renderExecutionScreen() {
               <p class="text-xs sm:text-sm text-gray-300 mt-1 flex items-center justify-center gap-1.5">
                 <span>${isWarmup ? 'Faça o aquecimento' : 'Faça o exercício'}</span>
                 <span class="font-mono font-bold text-accent">⏱️ <span id="exec-phase-clock">${formatDuration(getExecPhaseElapsedSec())}</span></span>
+                ${(() => {
+                  const exMode = getExecExerciseMode(cur, meta);
+                  const activeSt = cur.sets.find(x => !x.completed) || cur.sets[0];
+                  if (!isWarmup && exMode === 'time' && activeSt && activeSt.reps > 0) {
+                    return `<span class="text-xs text-accent font-mono font-bold opacity-85">/ Meta <span id="active-time-target">${formatDuration(activeSt.reps)}</span></span>`;
+                  }
+                  return '';
+                })()}
               </p>
             </div>
             <button type="button" onclick="concludeCurrentExecPhase()" class="w-full py-4 rounded-2xl bg-accent hover:bg-accentHover text-white font-extrabold text-base shadow-lg transition">
@@ -5767,7 +6075,7 @@ window.confirmFinishSession = function() {
     }
   }
   APP_STATE.gamification.xp += xp.totalXp;
-  APP_STATE.gamification.streakDays += 1;
+  syncSmartStreakState();
   const { newlyUnlocked, bonusXpEarned } = awardNewBadges();
   const totalGained = xp.totalXp + bonusXpEarned;
   APP_STATE.activeSession = null;
@@ -7569,12 +7877,15 @@ function renderGamificationTab() {
               <p class="text-xs text-gray-400 font-mono">${curXp.toLocaleString('pt-BR')} / ${lv.nextXp.toLocaleString('pt-BR')} XP · Sequência: ${APP_STATE.gamification.streakDays} dias</p>
             </div>
           </div>
-          <div class="text-right">
-            <span class="text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-3 py-1.5 rounded-xl">${unlockedCount}/${badges.length} Conquistas</span>
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <span class="text-xs font-bold text-accent bg-accent/10 border border-accent/35 px-3 py-1.5 rounded-xl">${unlockedCount}/${badges.length} Conquistas</span>
+            <button type="button" onclick="openShareAchievementModal(null)" class="px-3 py-1.5 rounded-xl bg-accent hover:bg-accentHover text-white text-xs font-bold flex items-center gap-1.5 shadow transition">
+              <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Compartilhar Títulos
+            </button>
           </div>
         </div>
         <div class="w-full h-2.5 rounded-full bg-bgSecondary overflow-hidden border border-borderSubtle">
-          <div class="h-full bg-gradient-to-r from-accent to-amber-400 transition-all" style="width:${lv.pct}%"></div>
+          <div class="h-full bg-accent transition-all duration-500" style="width:${lv.pct}%; box-shadow: 0 0 12px var(--brand-glow);"></div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
@@ -7622,9 +7933,12 @@ function renderGamificationTab() {
               <h4 class="font-bold text-sm text-white">${escapeHtml(b.title)}</h4>
               <p class="text-xs text-gray-400 mt-0.5">${escapeHtml(b.desc)}</p>
             </div>
-            <div class="pt-2 border-t border-borderSubtle/60 flex items-center justify-between text-[11px]">
+            <div class="pt-2 border-t border-borderSubtle/60 flex items-center justify-between gap-2 text-[11px]">
               <span class="${b.unlocked ? 'text-emerald-400 font-semibold' : 'text-gray-500'}">${b.unlocked ? 'Desbloqueada' : 'Bloqueada'}</span>
-              <span class="font-mono font-bold text-amber-400">+${b.bonusXp.toLocaleString('pt-BR')} XP</span>
+              <div class="flex items-center gap-2">
+                <span class="font-mono font-bold text-accent">+${b.bonusXp.toLocaleString('pt-BR')} XP</span>
+                ${b.unlocked ? `<button type="button" onclick="openShareAchievementModal('${b.id}')" class="px-2 py-1 rounded-lg bg-accent/15 hover:bg-accent/25 border border-accent/35 text-accent font-bold flex items-center gap-1 transition" title="Compartilhar esta conquista"><i data-lucide="share-2" class="w-3 h-3"></i> Compartilhar</button>` : ''}
+              </div>
             </div>
           </div>
         `).join('')}
@@ -7897,6 +8211,8 @@ function buildCleanResetState(baseState) {
   const clean = deepClone(baseState || window.INITIAL_DB);
   clean.sessions = [];
   clean.activeSession = null;
+  clean.workoutPlans = [];
+  clean.lastAiGeneratedSignatures = [];
   clean.gamification = { xp: 0, streakDays: 0, unlockedBadges: [], waterGoalDays: [], proteinGoalDays: [], deficitGoalDays: [], recipesLoggedCount: 0, recommendedFoodsCount: 0, ocrScansCount: 0 };
   if (clean.user) {
     clean.user.name = '';
@@ -8720,6 +9036,1539 @@ window.nativeSharePNG = function() {
       }).catch(function() {});
     });
   }
+</script>
+<script>
+// === HERO GYM v30: Live Set Sync, Timed Mode, Shimmering Pop-ups & Shareable Achievements ===
+(function() {
+  window.getExecExerciseMode = function(cur, meta) {
+    if (cur && cur.planConfig && cur.planConfig.measureMode) return cur.planConfig.measureMode;
+    if (meta && meta.primaryMuscle === 'Cardio') return 'cardio';
+    const nm = (meta && meta.name ? meta.name : '').toLowerCase();
+    if (nm.includes('prancha') || nm.includes('isometr') || nm.includes('tempo')) return 'time';
+    return 'reps';
+  };
+
+  window.setQuickEditMode = function(mode) {
+    const inp = document.getElementById('qedit-mode');
+    if (inp) inp.value = mode;
+    const bR = document.getElementById('qedit-mode-reps');
+    const bT = document.getElementById('qedit-mode-time');
+    const lbl = document.getElementById('qedit-qty-lbl');
+    if (bR) bR.className = 'py-2 rounded-xl border font-bold transition ' + (mode === 'reps' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle');
+    if (bT) bT.className = 'py-2 rounded-xl border font-bold transition ' + (mode === 'time' ? 'bg-accent text-white border-accent' : 'bg-bgSecondary text-gray-300 border-borderSubtle');
+    if (lbl) lbl.textContent = mode === 'time' ? 'Tempo (seg)' : 'Repetições';
+  };
+
+  window.onExecSetFieldInput = function(exIdx, setIdx, field, rawVal, shouldToast) {
+    const s = APP_STATE.activeSession;
+    if (!s || !s.exercises[exIdx]) return;
+    const numVal = Math.max(0, Number(rawVal) || 0);
+    const cur = s.exercises[exIdx];
+    const meta = getExerciseById(cur.exerciseId);
+    const exMode = getExecExerciseMode(cur, meta);
+    const sets = cur.sets;
+    sets[setIdx][field] = numVal;
+
+    if (setIdx === 0 && field === 'reps') {
+      cur.planConfig.repsMin = numVal;
+      cur.planConfig.repsMax = numVal;
+    }
+    if (setIdx === 0 && field === 'weight') {
+      cur.planConfig.targetWeightKg = numVal;
+    }
+
+    if (setIdx === 0 && (field === 'reps' || field === 'weight')) {
+      let copied = 0;
+      for (let i = 1; i < sets.length; i++) {
+        if (!sets[i].completed) {
+          sets[i][field] = numVal;
+          copied++;
+          const el = document.getElementById('inp-exec-' + exIdx + '-' + i + '-' + field);
+          if (el) {
+            el.value = numVal;
+            const box = el.closest('.set-field-box');
+            if (box) {
+              box.classList.remove('sync-flash');
+              void box.offsetWidth;
+              box.classList.add('sync-flash');
+            }
+          }
+        }
+      }
+      if (shouldToast && copied > 0) {
+        const lbl = field === 'weight' ? (exMode === 'cardio' ? 'distância' : 'carga') : (exMode === 'time' ? 'tempo (seg)' : exMode === 'cardio' ? 'tempo (min)' : 'repetições');
+        showToast('Série #1 (' + lbl + ' = ' + numVal + ') aplicada às demais ' + copied + ' séries!', 'success');
+      }
+    }
+    const tgtEl = document.getElementById('active-time-target');
+    if (tgtEl && exMode === 'time') {
+      const nextSt = cur.sets.find(x => !x.completed) || cur.sets[0];
+      if (nextSt) tgtEl.textContent = formatDuration(nextSt.reps || 0);
+    }
+    markDirty();
+  };
+
+  window.stepExecSetField = function(exIdx, setIdx, field, delta) {
+    const s = APP_STATE.activeSession;
+    if (!s || !s.exercises[exIdx] || !s.exercises[exIdx].sets[setIdx]) return;
+    const curVal = Number(s.exercises[exIdx].sets[setIdx][field]) || 0;
+    const nextVal = Math.max(0, Math.round((curVal + delta) * 10) / 10);
+    const el = document.getElementById('inp-exec-' + exIdx + '-' + setIdx + '-' + field);
+    if (el) el.value = nextVal;
+    onExecSetFieldInput(exIdx, setIdx, field, nextVal, true);
+  };
+
+  window.addExecSetToExercise = function(exIdx) {
+    const s = APP_STATE.activeSession;
+    if (!s || !s.exercises[exIdx]) return;
+    const cur = s.exercises[exIdx];
+    const base = cur.sets[0] || { weight: 0, reps: 12, rir: 2 };
+    cur.sets.push({
+      setNumber: cur.sets.length + 1,
+      weight: base.weight,
+      reps: base.reps,
+      rir: 2,
+      completed: false
+    });
+    cur.planConfig.setsTarget = cur.sets.length;
+    markDirty();
+    renderApp();
+    showToast('Série #' + cur.sets.length + ' adicionada (herdando a Série #1).', 'info');
+  };
+
+  // Timed exercise target-reached chime
+  let _lastTimedTargetBeepKey = '';
+  setInterval(function() {
+    if (!APP_STATE || !APP_STATE.activeSession || !UI_STATE || !UI_STATE.executionView) return;
+    if (UI_STATE.restTimer && UI_STATE.restTimer.running) return;
+    if (UI_STATE.execPhase !== 'work') return;
+    if (APP_STATE.activeSession.status === 'paused') return;
+    const idx = Math.min(UI_STATE.selectedExerciseIndex || 0, APP_STATE.activeSession.exercises.length - 1);
+    const cur = APP_STATE.activeSession.exercises[idx];
+    if (!cur) return;
+    const meta = getExerciseById(cur.exerciseId);
+    if (getExecExerciseMode(cur, meta) !== 'time') return;
+    const stIdx = cur.sets.findIndex(x => !x.completed);
+    if (stIdx === -1) return;
+    const targetSec = Number(cur.sets[stIdx].reps) || 0;
+    if (targetSec <= 0) return;
+    const elapsed = typeof getExecPhaseElapsedSec === 'function' ? getExecPhaseElapsedSec() : 0;
+    const key = APP_STATE.activeSession.id + '_' + idx + '_' + stIdx + '_' + targetSec;
+    if (elapsed >= targetSec && _lastTimedTargetBeepKey !== key) {
+      _lastTimedTargetBeepKey = key;
+      if (typeof playRestBeep === 'function') playRestBeep();
+      showToast('Meta de ' + targetSec + 's atingida! Clique em Concluir.', 'success');
+    }
+  }, 500);
+
+  // === CELEBRATION POP-UP (SLIDE RIGHT -> LEFT WITH SHIMMER GLOW) ===
+  let _celebrateQueue = [];
+  let _celebrateShowing = false;
+
+  function ensureCelebrationContainer() {
+    let el = document.getElementById('hero-celebration-stack');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'hero-celebration-stack';
+      el.className = 'fixed top-16 right-3 sm:right-5 z-[9999] flex flex-col gap-2.5 w-[90vw] max-w-sm pointer-events-none';
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  function playLevelUpFanfare() {
+    try {
+      if (typeof unlockAudioContext === 'function') unlockAudioContext();
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        const start = ctx.currentTime + i * 0.1;
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(0.14, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.32);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.34);
+      });
+    } catch (e) {}
+  }
+
+  window.navigateToAchievements = function() {
+    if (typeof closeModal === 'function') closeModal();
+    UI_STATE.executionView = false;
+    UI_STATE.activeTab = 'progress';
+    UI_STATE.progressSubTab = 'gamification';
+    renderApp();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  function processCelebrationQueue() {
+    if (_celebrateShowing || _celebrateQueue.length === 0) return;
+    _celebrateShowing = true;
+    const item = _celebrateQueue.shift();
+    const stack = ensureCelebrationContainer();
+
+    playLevelUpFanfare();
+
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'hero-celebrate-card pointer-events-auto w-full text-left rounded-2xl bg-surface border-2 border-accent p-3.5 flex items-center gap-3 cursor-pointer';
+    card.innerHTML =
+      '<div class="hero-celebrate-shimmer"></div>' +
+      '<div class="relative z-10 w-12 h-12 rounded-xl bg-accent/20 border border-accent/45 flex items-center justify-center text-2xl shrink-0 shadow-inner">' + (item.icon || '🏆') + '</div>' +
+      '<div class="relative z-10 min-w-0 flex-1">' +
+        '<p class="text-[10px] font-extrabold uppercase tracking-wider text-accent">' + escapeHtml(item.kicker) + '</p>' +
+        '<p class="text-sm font-extrabold text-white truncate">' + escapeHtml(item.title) + '</p>' +
+        '<p class="text-[11px] text-gray-300 truncate mt-0.5">' + escapeHtml(item.subtitle) + '</p>' +
+      '</div>' +
+      '<span class="relative z-10 text-xs font-extrabold text-accent shrink-0">Ver →</span>';
+
+    let closed = false;
+    const dismiss = function() {
+      if (closed) return;
+      closed = true;
+      card.classList.add('leaving');
+      setTimeout(function() {
+        card.remove();
+        _celebrateShowing = false;
+        processCelebrationQueue();
+      }, 360);
+    };
+
+    card.addEventListener('click', function() {
+      dismiss();
+      navigateToAchievements();
+    });
+
+    stack.appendChild(card);
+    setTimeout(dismiss, 6200);
+  }
+
+  window.checkNewAchievementsAndLevelUp = function(silentInit) {
+    try {
+      if (!APP_STATE || !APP_STATE.gamification || typeof getAllBadges !== 'function' || typeof getGamificationLevel !== 'function') return;
+      const curXp = APP_STATE.gamification.xp || 0;
+      const lv = getGamificationLevel(curXp);
+      const badges = getAllBadges();
+      const unlocked = badges.filter(b => b.unlocked);
+      const unlockedIds = unlocked.map(b => b.id);
+
+      if (!Array.isArray(APP_STATE.gamification.seenBadgeIds)) {
+        APP_STATE.gamification.seenBadgeIds = unlockedIds.slice();
+        APP_STATE.gamification.seenLevel = lv.level;
+        if (!silentInit && typeof autoSaveProfile === 'function') autoSaveProfile();
+        return;
+      }
+      if (typeof APP_STATE.gamification.seenLevel !== 'number') {
+        APP_STATE.gamification.seenLevel = lv.level;
+      }
+
+      if (silentInit) return;
+
+      let changed = false;
+      if (lv.level > APP_STATE.gamification.seenLevel) {
+        APP_STATE.gamification.seenLevel = lv.level;
+        changed = true;
+        _celebrateQueue.push({
+          type: 'level',
+          icon: lv.icon || '⚡',
+          kicker: '✨ Subiu de Nível!',
+          title: 'Nível ' + lv.level + ' — ' + lv.name,
+          subtitle: curXp.toLocaleString('pt-BR') + ' XP · Toque para abrir Conquistas'
+        });
+      }
+
+      const seenSet = new Set(APP_STATE.gamification.seenBadgeIds);
+      unlocked.forEach(function(b) {
+        if (!seenSet.has(b.id)) {
+          seenSet.add(b.id);
+          changed = true;
+          _celebrateQueue.push({
+            type: 'badge',
+            icon: b.icon || '🏆',
+            kicker: '✨ Conquista Desbloqueada!',
+            title: b.title,
+            subtitle: '+' + (b.bonusXp || 0).toLocaleString('pt-BR') + ' XP · Toque para ver e compartilhar'
+          });
+        }
+      });
+
+      if (changed) {
+        APP_STATE.gamification.seenBadgeIds = Array.from(seenSet);
+        if (typeof autoSaveProfile === 'function') autoSaveProfile();
+        processCelebrationQueue();
+      }
+    } catch (e) {}
+  };
+
+  // Hook markDirty so any action that unlocks a badge or raises level triggers the pop-up automatically
+  const _origMarkDirty = window.markDirty;
+  if (typeof _origMarkDirty === 'function') {
+    window.markDirty = function() {
+      const res = _origMarkDirty.apply(this, arguments);
+      setTimeout(function() { checkNewAchievementsAndLevelUp(false); }, 180);
+      return res;
+    };
+  }
+
+  window.addEventListener('load', function() {
+    setTimeout(function() { checkNewAchievementsAndLevelUp(true); }, 350);
+  });
+
+  // === SHAREABLE ACHIEVEMENTS & HERO RANK CARD MODAL ===
+  const HERO_ACH_SHARE_CAPTIONS = [
+    'Mais uma conquista desbloqueada no HERO GYM! Disciplina que vira resultado. 🏆🔥',
+    'Subindo de nível um treino de cada vez! Constância acima de tudo. ⚡💪',
+    'Novo título conquistado! O trabalho duro nunca falha. 🚀🏆',
+    'Cada gota de suor conta. Nova conquista registrada no HERO GYM! 💥🏋️',
+    'Evolução real se mede na constância. Mais um marco batido! ✨🔥',
+    'Sem atalhos, só foco e progressão. Conquista desbloqueada! 🎯💪',
+    'Celebrando mais um passo na jornada. Seguimos mais fortes! 🏆⚡',
+    'Nível elevado! Orgulho da consistência construída dia após dia. 🌟🔥'
+  ];
+  let _activeAchCaption = HERO_ACH_SHARE_CAPTIONS[0];
+  let _activeAchBadgeId = null;
+
+  function drawShareAchievementCanvas(badgeId) {
+    const canvas = document.getElementById('share-ach-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = 1080, H = 1350;
+    canvas.width = W;
+    canvas.height = H;
+
+    const isFemale = document.documentElement.classList.contains('theme-female');
+    const accent = isFemale ? '#EC4899' : '#0EA5E9';
+    const accentSoft = isFemale ? 'rgba(236, 72, 153, 0.28)' : 'rgba(14, 165, 233, 0.28)';
+    const accentLight = isFemale ? '#F472B6' : '#38BDF8';
+
+    // Background gradient
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#06080E');
+    bg.addColorStop(0.55, '#0F172A');
+    bg.addColorStop(1, '#06080E');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Ambient radial glow in gender color
+    const glow = ctx.createRadialGradient(W / 2, 430, 40, W / 2, 430, 520);
+    glow.addColorStop(0, accentSoft);
+    glow.addColorStop(1, 'rgba(6, 8, 14, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Outer frame
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(48, 48, W - 96, H - 96, 44);
+    ctx.stroke();
+
+    // Header brand
+    ctx.fillStyle = accentLight;
+    ctx.font = '800 34px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('HERO GYM · CONQUISTAS', W / 2, 130);
+
+    const curXp = (APP_STATE.gamification && APP_STATE.gamification.xp) || 0;
+    const lv = getGamificationLevel(curXp);
+    const allBadges = getAllBadges();
+    const unlocked = allBadges.filter(b => b.unlocked);
+    const badge = badgeId ? allBadges.find(b => b.id === badgeId) : null;
+    const userName = (APP_STATE.user && APP_STATE.user.name && APP_STATE.user.name.trim()) ? APP_STATE.user.name.trim() : 'Atleta HERO GYM';
+
+    // Central glowing medallion
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(W / 2, 390, 145, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(17, 24, 39, 0.92)';
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = accent;
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 35;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = '128px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badge ? badge.icon : (lv.icon || '🏆'), W / 2, 400);
+    ctx.textBaseline = 'alphabetic';
+
+    // Kicker pill
+    const kicker = badge ? ('CONQUISTA DESBLOQUEADA · ' + String(badge.tier || '').toUpperCase()) : ('PATENTE ATUAL · NÍVEL ' + lv.level);
+    ctx.fillStyle = accent;
+    ctx.font = '800 28px Inter, sans-serif';
+    ctx.fillText(kicker, W / 2, 600);
+
+    // Main title (wrapped if long)
+    const mainTitle = badge ? badge.title : lv.name;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 62px Inter, sans-serif';
+    const words = mainTitle.split(' ');
+    let lines = [], curLine = '';
+    words.forEach(w => {
+      const test = curLine ? curLine + ' ' + w : w;
+      if (ctx.measureText(test).width > W - 180) {
+        lines.push(curLine);
+        curLine = w;
+      } else {
+        curLine = test;
+      }
+    });
+    if (curLine) lines.push(curLine);
+    let y = 685;
+    lines.slice(0, 2).forEach(line => {
+      ctx.fillText(line, W / 2, y);
+      y += 74;
+    });
+
+    // Subtitle / Description
+    const subTxt = badge ? badge.desc : (unlocked.length + ' de ' + allBadges.length + ' conquistas desbloqueadas · ' + curXp.toLocaleString('pt-BR') + ' XP');
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = '500 32px Inter, sans-serif';
+    const sWords = subTxt.split(' ');
+    let sLines = [], sCur = '';
+    sWords.forEach(w => {
+      const test = sCur ? sCur + ' ' + w : w;
+      if (ctx.measureText(test).width > W - 200) {
+        sLines.push(sCur);
+        sCur = w;
+      } else {
+        sCur = test;
+      }
+    });
+    if (sCur) sLines.push(sCur);
+    y += 10;
+    sLines.slice(0, 3).forEach(line => {
+      ctx.fillText(line, W / 2, y);
+      y += 44;
+    });
+
+    // Showcase box: either bonus XP + Rank OR top unlocked titles
+    const boxY = 930;
+    ctx.fillStyle = 'rgba(17, 24, 39, 0.85)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(100, boxY, W - 200, 210, 28);
+    ctx.fill();
+    ctx.stroke();
+
+    if (badge) {
+      ctx.fillStyle = accentLight;
+      ctx.font = '800 44px "JetBrains Mono", monospace';
+      ctx.fillText('+' + (badge.bonusXp || 0).toLocaleString('pt-BR') + ' XP', W / 2, boxY + 82);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '600 28px Inter, sans-serif';
+      ctx.fillText(lv.icon + ' ' + lv.name + '  ·  ' + curXp.toLocaleString('pt-BR') + ' XP Totais', W / 2, boxY + 148);
+    } else {
+      ctx.fillStyle = accentLight;
+      ctx.font = '800 26px Inter, sans-serif';
+      ctx.fillText('ÚLTIMOS TÍTULOS DESBLOQUEADOS', W / 2, boxY + 52);
+      const topTitles = unlocked.slice(-3).reverse();
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = '700 28px Inter, sans-serif';
+      if (topTitles.length === 0) {
+        ctx.fillText('Iniciando a jornada rumo ao Panteão!', W / 2, boxY + 125);
+      } else {
+        topTitles.forEach((b, idx) => {
+          ctx.fillText(b.icon + ' ' + b.title, W / 2, boxY + 102 + idx * 42);
+        });
+      }
+    }
+
+    // Footer: Athlete Name + Date
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 34px Inter, sans-serif';
+    ctx.fillText(userName, W / 2, 1215);
+    ctx.fillStyle = '#64748B';
+    ctx.font = '600 24px Inter, sans-serif';
+    ctx.fillText(new Date().toLocaleDateString('pt-BR') + ' · HERO GYM APP', W / 2, 1258);
+  }
+
+  window.rerollAchievementCaption = function() {
+    const others = HERO_ACH_SHARE_CAPTIONS.filter(c => c !== _activeAchCaption);
+    _activeAchCaption = others[Math.floor(Math.random() * others.length)] || HERO_ACH_SHARE_CAPTIONS[0];
+    const el = document.getElementById('share-ach-caption-box');
+    if (el) el.value = _activeAchCaption;
+  };
+
+  window.copyAchievementCaption = function() {
+    const el = document.getElementById('share-ach-caption-box');
+    const txt = el ? el.value : _activeAchCaption;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => showToast('Legenda copiada!', 'success')).catch(() => showToast('Selecione e copie a legenda acima.', 'info'));
+    } else {
+      showToast('Selecione e copie a legenda acima.', 'info');
+    }
+  };
+
+  window.downloadAchievementPng = function() {
+    const canvas = document.getElementById('share-ach-canvas');
+    if (!canvas) return;
+    const link = document.createElement('a');
+    link.download = 'hero-gym-conquista-' + (_activeAchBadgeId || 'patente') + '.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    showToast('Card PNG da conquista baixado!', 'success');
+  };
+
+  window.shareAchievementNative = async function() {
+    const canvas = document.getElementById('share-ach-canvas');
+    if (!canvas) return;
+    const el = document.getElementById('share-ach-caption-box');
+    const caption = el ? el.value : _activeAchCaption;
+    try {
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      const file = new File([blob], 'hero-gym-conquista.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: 'HERO GYM — Conquista', text: caption, files: [file] });
+        return;
+      }
+    } catch (e) {}
+    downloadAchievementPng();
+  };
+
+  window.openShareAchievementModal = function(badgeId) {
+    _activeAchBadgeId = badgeId || null;
+    _activeAchCaption = HERO_ACH_SHARE_CAPTIONS[Math.floor(Math.random() * HERO_ACH_SHARE_CAPTIONS.length)];
+    openModal(
+      '<div class="space-y-4">' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<div>' +
+            '<span class="text-[10px] font-extrabold uppercase text-accent">Compartilhar Conquista</span>' +
+            '<h3 class="text-lg font-extrabold text-white">Card de Títulos HERO GYM</h3>' +
+          '</div>' +
+          '<button type="button" onclick="closeModal()" class="p-1.5 rounded-lg bg-surfaceElevated text-gray-300 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+        '</div>' +
+        '<div class="grid sm:grid-cols-2 gap-4 items-start">' +
+          '<div class="rounded-2xl overflow-hidden border border-borderSubtle bg-bgSecondary flex items-center justify-center">' +
+            '<canvas id="share-ach-canvas" class="w-full h-auto max-h-[55vh] object-contain"></canvas>' +
+          '</div>' +
+          '<div class="space-y-3">' +
+            '<div>' +
+              '<div class="flex items-center justify-between mb-1">' +
+                '<label class="text-xs font-bold text-gray-300">Legenda sugerida</label>' +
+                '<button type="button" onclick="rerollAchievementCaption()" class="text-[11px] font-bold text-accent hover:underline">🎲 Sortear outra</button>' +
+              '</div>' +
+              '<textarea id="share-ach-caption-box" rows="3" class="w-full p-2.5 rounded-xl bg-bgSecondary border border-borderSubtle text-xs text-white focus:outline-none focus:border-accent">' + escapeHtml(_activeAchCaption) + '</textarea>' +
+              '<button type="button" onclick="copyAchievementCaption()" class="mt-1.5 w-full py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-white">📋 Copiar Legenda</button>' +
+            '</div>' +
+            '<div class="grid grid-cols-1 gap-2 pt-1">' +
+              '<button type="button" onclick="shareAchievementNative()" class="w-full py-3 rounded-xl bg-accent hover:bg-accentHover text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow"><i data-lucide="share-2" class="w-4 h-4"></i> Compartilhar Card</button>' +
+              '<button type="button" onclick="downloadAchievementPng()" class="w-full py-2.5 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border border-borderSubtle text-xs font-bold text-white flex items-center justify-center gap-1.5"><i data-lucide="download" class="w-4 h-4 text-accent"></i> Baixar PNG (1080×1350)</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+    setTimeout(function() { drawShareAchievementCanvas(_activeAchBadgeId); }, 40);
+  };
+})();
+</script>
+<script>
+// === HERO GYM v32: Classified 416-Exercise AI Engine, Meus Treinos (0..5) & Filterable Fichas ===
+window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"r":"Pernas","g":"Abdutores","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"abdução de quadril sentado na máquina":{"r":"Pernas","g":"Abdutores","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"prancha lateral com abdução de quadril":{"r":"Pernas","g":"Abdutores","d":"Iniciante","p":"Complementar","f":["Hipertrofia","Resistência"]},"adução de pernas na máquina com cabo":{"r":"Pernas","g":"Adutores","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"agachamento goblet sumô":{"r":"Pernas","g":"Adutores","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"flexora com halteres no banco":{"r":"Pernas","g":"Isquiotibiais","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"flexora em pé":{"r":"Pernas","g":"Isquiotibiais","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"mesa flexora":{"r":"Pernas","g":"Isquiotibiais","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"stiff com barra":{"r":"Pernas","g":"Isquiotibiais","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"panturrilha sentado com halter no step":{"r":"Pernas","g":"Panturrilhas","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"panturrilha em pé":{"r":"Pernas","g":"Panturrilhas","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"panturrilha em pé com barra":{"r":"Pernas","g":"Panturrilhas","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"panturrilha em pé com halteres no step":{"r":"Pernas","g":"Panturrilhas","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"agachamento hack máquina":{"r":"Pernas","g":"Quadríceps / Pernas","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"agachamento livre (peso corporal)":{"r":"Pernas","g":"Quadríceps / Pernas","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"agachamento livre com barra":{"r":"Pernas","g":"Quadríceps / Pernas","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"cadeira extensora":{"r":"Pernas","g":"Quadríceps / Pernas","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"leg press 45°":{"r":"Pernas","g":"Quadríceps / Pernas","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"subida no step (step-up) com halteres":{"r":"Pernas","g":"Quadríceps / Pernas","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"crucifixo na polia (crossover)":{"r":"Peito","g":"Peito","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"flexão de braços":{"r":"Peito","g":"Peito","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino articulado máquina":{"r":"Peito","g":"Peito","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino inclinado com halteres":{"r":"Peito","g":"Peito","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino reto com barra":{"r":"Peito","g":"Peito","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"anilha press":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"cross over polia alta":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"cross over polia baixa":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"crossover unilateral com cabo":{"r":"Peito","g":"Peitoral","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"crossover de peitoral superior com cabo":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"crossover na alavanca":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"crucifixo deitado com cabo":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"crucifixo inclinado cross":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"crucifixo unilateral em declinado com cabo":{"r":"Peito","g":"Peitoral","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"crucifixo com cabo declinado":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"crucifixo com halteres declinado":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"crucifixo com halteres inclinado":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"crucifixo com halteres":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"mergulho de peito assistido":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"máquina de voador de peito inclinado":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"paralelas":{"r":"Peito","g":"Peitoral","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"pullover com halteres na bola de estabilidade":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"pullover com haltere":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"pullover de braço reto com halteres (joelhos a 90 graus)":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"supino alternado com halteres":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino declinado unilateral pegada martelo com haltere":{"r":"Peito","g":"Peitoral","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino declinado com halteres":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino inclinado com halteres e pegada invertida":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino inclinado com halteres em martelo":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino inclinado na alavanca":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino inclinado na máquina com pegada martelo":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino unilateral com halteres com pegada reversa":{"r":"Peito","g":"Peitoral","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino unilateral no cabo":{"r":"Peito","g":"Peitoral","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com alavanca":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com halteres":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com halteres pegada invertida":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com pegada fechada sentado com cabo":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com banco inclinado no smith":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com barra declinado":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com barra no chão":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com cabo sentado":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com haltere pegada fechada":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com halteres com pegada fechada":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com kettlebell de um braço":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com kettlebell no chão":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com pegada aberta":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino com pegada fechada":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino declinada com alavanca":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino declinada na máquina":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino declinado na máquina smith":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino declinado pegada martelo":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino inclinado com barra":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino inclinado com cabo":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino inclinado com halteres e pegada fechada":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino inclinado com pegada fechada":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino inclinado na máquina":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino invertido com pegada aberta":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino na máquina para miolo do peitoral":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino na máquina":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino na máquina smith":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino no banco inclinado 30 graus com pegada invertida":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino no smith com o triângulo":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino pegada martelo":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino reto em pé no cross over":{"r":"Peito","g":"Peitoral","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino unilateral com alavanca":{"r":"Peito","g":"Peitoral","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"voador com halteres para cima":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"voador na máquina":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"voador no pec deck":{"r":"Peito","g":"Peitoral","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"voador unilateral no solo com barra":{"r":"Peito","g":"Peitoral","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"barra fixa (pronada)":{"r":"Costas","g":"Costas","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada alta fechada com triângulo":{"r":"Costas","g":"Costas","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada frontal aberta":{"r":"Costas","g":"Costas","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada baixa sentada":{"r":"Costas","g":"Costas","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada curvada com barra":{"r":"Costas","g":"Costas","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada unilateral (serrote)":{"r":"Costas","g":"Costas","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"barra fixa assistida":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"levantamento terra":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"levantamento terra romeno":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"máquina de remo":{"r":"Costas","g":"Dorsais","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"pull up":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"pulldown unilateral no cabo":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"pulldown com corda":{"r":"Costas","g":"Dorsais","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"pulldown inclinado com corda":{"r":"Costas","g":"Dorsais","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"pullover com barra":{"r":"Costas","g":"Dorsais","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"pullover com barra w pegada invertida":{"r":"Costas","g":"Dorsais","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"pullover com cabo":{"r":"Costas","g":"Dorsais","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"pullover com barra no banco declinado":{"r":"Costas","g":"Dorsais","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"pullover com cabo sentado":{"r":"Costas","g":"Dorsais","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"pullover na máquina de alavanca":{"r":"Costas","g":"Dorsais","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"puxada alta invertida":{"r":"Costas","g":"Dorsais","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada alta neutra com cabos duplos no chão":{"r":"Costas","g":"Dorsais","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada alta com alavanca":{"r":"Costas","g":"Dorsais","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada alta com um joelho apoiado":{"r":"Costas","g":"Dorsais","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada alta na máquina nuca":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada alta na polia nuca":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada alta unilateral alta ajoelhada":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada com um braço com cabo":{"r":"Costas","g":"Dorsais","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada com um braço com peso adicional":{"r":"Costas","g":"Dorsais","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada em pé com torção no cabo":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada na polia alta com pegada fechada":{"r":"Costas","g":"Dorsais","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada curvada inclinada com barra":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada curvada com pegada invertida na barra":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada curvada em t":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada curvada no smith":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada inclinada com cabo":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada inclinada com pegada neutra com halteres":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada inclinada com pegada reversa com halteres":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada inclinada no banco com cabo":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada invertida":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada renegada com halteres":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada sentada com anilhas":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada sentada com cabo":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada sentada com corda na polia":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada sentada na máquina":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada t com landmine":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada t com alavanca":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada t invertida com alavanca":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada unilateral com barra":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada unilateral com cabo":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada com cabo sentada unilateral com torção":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada com halteres em posição prancha":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada cruzada no cross":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada curvada com barra de pegada alternada ampla com adução de escapula":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada curvada com halteres":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada curvada com halteres com pegada invertida":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada curvada com kettlebell":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada de espingarda":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada frontal com alavanca":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada unilateral com barra landmine":{"r":"Costas","g":"Dorsais","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"extensão lombar com peso":{"r":"Costas","g":"Lombares","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão lombar sentada":{"r":"Costas","g":"Lombares","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"hiperextensão":{"r":"Costas","g":"Lombares","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"hiperextensão invertida de sapo":{"r":"Costas","g":"Lombares","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"hiperextensão com torção":{"r":"Costas","g":"Lombares","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"hiperextensão de lombar no banco plano":{"r":"Costas","g":"Lombares","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"hiperextensão no chão":{"r":"Costas","g":"Lombares","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"superman":{"r":"Costas","g":"Lombares","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"alongamento de pescoço ajoelhado":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Complementar","f":["Resistência"]},"alongamento de pescoço frontal e dorsal":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Complementar","f":["Resistência"]},"alongamento lateral":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Complementar","f":["Resistência"]},"dips de escápula":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"dumbbell-raise":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação de deltoide posterior com halteres inclinado":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação de deltoide em y com halteres inclinado":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação de t com halteres inclinada":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral tronco inclinado":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevações de ombros na paralela":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"encolhimento acima da cabeça":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"encolhimento inclinado pronado":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"encolhimento sentado de gittleson com halteres":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"encolhimento com alavanca":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"encolhimento com cabo":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"encolhimento com halteres":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"encolhimento com halteres em declive":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"encolhimento de barra":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"encolhimento de barra atrás das costas":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"encolhimento de ombros na máquina smith":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"encolhimento de ombros por trás com barra":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"encolhimento na máquina":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de pescoço alavanca":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de pescoço deitado":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"flexão e pescoço deitado":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"hiperextensão no solo":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"meio agachado com puxada para o rosto no cabo":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"pose peixe":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Complementar","f":["Resistência"]},"puxada de face com cabo cruzado":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"puxada para o rosto de joelhos":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"queixo tuck":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Complementar","f":["Resistência"]},"remada alta com barra w":{"r":"Costas","g":"Trapézio","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada alta com cabo":{"r":"Costas","g":"Trapézio","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada alta com halter":{"r":"Costas","g":"Trapézio","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada inclinada a 45 graus":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Isolador / Acessório","f":["Força","Hipertrofia"]},"remada alta com halteres unilateral":{"r":"Costas","g":"Trapézio","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada com barra":{"r":"Costas","g":"Trapézio","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada em y com cabo":{"r":"Costas","g":"Trapézio","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada invertida com cable inclinado":{"r":"Costas","g":"Trapézio","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"remada invertida com halteres inclinado":{"r":"Costas","g":"Trapézio","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"super homem":{"r":"Costas","g":"Trapézio","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"voador de deltoides posterior com cabo":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"voador na máquina para deltoides posteriores":{"r":"Costas","g":"Trapézio","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"crucifixo inverso unilateral com cabo":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"círculos de braço com pesos":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"desenvolvimento arnold":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento arnold (metade)":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento cubano com halteres":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento arnold com um braço":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento com halteres":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento cubano sentado com halteres":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombro alternada em pé com halteres":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombros com rotação alternada com halteres":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombro com barra sentado":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombro com cabo":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombro com cabo ajoelhado":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombro com halteres em z":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombro com halteres em forma de w":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombro deitado":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombro na máquina":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombro na máquina (pegada martelo)":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombro reversa na máquina":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombro unilateral com halter":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombros atrás da cabeça na máquina smith":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombros atrás do pescoço sentado":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombros com barra w com pegada invertida":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombros com halteres em pé com pegada neutra":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento de ombros na máquina smith":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento militar com barra":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento militar com barra no chão ajoelhado":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento militar com pegada fechada":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento militar de uma mão com kettlebell":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento militar em pé na máquina smith":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento militar inclinado com barra presa no chão":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"desenvolvimento na máquina":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"elevação frontal alternada com halteres":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral com halteres":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral na polia":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação posterior unilateral com halteres em decúbito prono":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação frontal com barra girando":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação frontal com barra w inclinada":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação frontal com cabo duplo no cross":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação frontal com dois braços com halteres":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação frontal com halteres":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação frontal com halteres sentado":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral alternada com halteres":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral com barra no chão":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral com braço flexionado":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral com halteres com apoio no peito":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral com halteres para deltoides posteriores deitado":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral com halteres sentado":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral com tronco inclinado":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral cruzada no crossover":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral de halteres inclinada":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral deitado":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral e frontal com halteres":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral na máquina":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral unilateral com cabo":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral unilateral com haltere inclinado":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação lateral unilateral com halteres":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevações frontais com halteres apoiadas no peito":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"face pull com corda":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"levantamento de halteres de 3 maneiras":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"levantamento de halteres de 4 maneiras (2)":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"levantamento frontal alternado com haltere sentado":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"levantamento frontal com anilha":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"levantamento frontal com barra":{"r":"Ombros","g":"Ombros","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"levantamento frontal de cabo com dois braços":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"levantamento frontal unilateral com cabo":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"máquina de elevação lateral":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"remada alta (1)":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Isolador / Acessório","f":["Força","Hipertrofia"]},"remada com halteres para a posterior de ombros":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Isolador / Acessório","f":["Força","Hipertrofia"]},"remada de deltoide posterior sentado com haltere":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Isolador / Acessório","f":["Força","Hipertrofia"]},"remada inversa com cabos deitado":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Isolador / Acessório","f":["Força","Hipertrofia"]},"remada lateral com halteres sentado":{"r":"Ombros","g":"Ombros","d":"Avançado","p":"Isolador / Acessório","f":["Força","Hipertrofia"]},"voador invertido":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"voador para deltoides posterior com cabo":{"r":"Ombros","g":"Ombros","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"antebraços":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"flexão de pulso neutra sentado com halteres":{"r":"Braços","g":"Antebraços","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"flexão de punho reversa com anilha":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"flexão de punho reversa com barra sobre um banco":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"flexão de punho com cabo em um braço no chão":{"r":"Braços","g":"Antebraços","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"flexão de punho com halteres":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"hand grip":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rolinho de antebraço":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca inversa com barra":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca de dedos com halteres":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca de punho pegada neutra com anilhas":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca de punho reversa com barra":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca de punho com barra atrás das costas":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca de dedo com barra":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca de punho com barra":{"r":"Braços","g":"Antebraços","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"máquina de rosca direta":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca alternada com halteres":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca banco inclinado":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca bilateral com cabo em banco inclinado":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca concentrada com pegada fechada sentado":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca direta com barra":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca direta com barra w":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca direta com barra deitado em banco alto":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca direta com barra em pegada fechada":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca direta com barra no colete scott":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca direta com cabo deitado":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca inversa com barra w":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca inversa com halteres":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca martelo com halteres":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca scott com barra w":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca scott com halteres martelo no banco":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca scott na estação":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca unilateral com cabo":{"r":"Braços","g":"Bíceps","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca zottman":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca alternada com barra":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca bíceps alta com halteres":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca bíceps com cabo ajoelhado":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca bíceps com halteres":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca bíceps com pegada fechada na barra w":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca bíceps inclinada com cabos":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca bíceps inclinada com halteres sentado":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca bíceps sentado":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca bíceps unilateral":{"r":"Braços","g":"Bíceps","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca bíceps unilateral com pegada invertida em cabo":{"r":"Braços","g":"Bíceps","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca bíceps unilateral no cabo alto":{"r":"Braços","g":"Bíceps","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca com polia alta":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca com barra":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca com cabo de um braço":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca com halteres":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca com halteres no colete scott":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca concentrada":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca concentrada com cabo":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca concentrada unilateral com cabo":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca de bíceps com halteres no banco scott":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca de bíceps com puxada de cabo":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Força","Hipertrofia"]},"rosca de bíceps com alavanca":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca martelo com corda":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca martelo com halter no colete scott":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca martelo com halteres no banco scott":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca martelo sentada":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca no cabo":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca no cabo deitado":{"r":"Braços","g":"Bíceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca pronada no banco inclinado":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca scott alternados com halteres":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca scott com halteres":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca scott unilateral com halteres":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca spider com único haltere":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"rosca spider unilateral":{"r":"Braços","g":"Bíceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão concentrada com cabo no joelho":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps invertida com unilateral":{"r":"Braços","g":"Tríceps","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps testa declinado fechado":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com cabo em posição ajoelhada":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com cabos cruzados":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com uma mão no pulley alto sobre a cabeça":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com deitado com barra":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps deitado com barra w pegada fechada atrás da cabeça":{"r":"Braços","g":"Tríceps","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps deitado com corda":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com barra w inclinada":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com barra atrás da cabeça":{"r":"Braços","g":"Tríceps","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com barra em pé":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com cabo ajoelhado":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com cabo inclinado":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com cabo na posição horizontal":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com haltere em pronação com um braço":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com haltere unilateral sentado":{"r":"Braços","g":"Tríceps","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com pegada invertida":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps com um braço":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps lateral com cabo":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps na máquina":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps na máquina pegada neutra":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps no cabo alto":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"extensão de tríceps no cabo deitado":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"flexão de apoio com elevação de braço":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"mergulho de tríceps":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"mergulho de tríceps com alavanca":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"mergulhos assistidos para tríceps":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Base / Principal","f":["Força","Hipertrofia"]},"máquina de flexão de tríceps":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"paralelas / mergulho":{"r":"Braços","g":"Tríceps","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino fechado":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Base / Principal","f":["Força","Hipertrofia"]},"supino invertido com pegada fechada":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Força","Hipertrofia"]},"tríceps coice com cabo":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps coice com halteres":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps corda na polia":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps francês alternada com halteres no banco inclinado":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps francês com halter bilateral":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps francês com halteres":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps pulley barra v":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps testa com banco declinado com halteres":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps testa com barra pegada invertida":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps testa com barra w":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps francês com barra w acima da cabeça sentado":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps francês na polia com corda":{"r":"Braços","g":"Tríceps","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps francês no banco inclinado com halter":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps francês unilateral no cabo":{"r":"Braços","g":"Tríceps","d":"Avançado","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps no banco":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps no banco (variação)":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps pulley barra":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps pulley pegada invertida":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"tríceps testa pegada neutra com halteres":{"r":"Braços","g":"Tríceps","d":"Intermediário","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"abdominal crunch na polia":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"abdominal cruzado (bicicleta)":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"abdominal declinado":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"abdominal infra nas paralelas":{"r":"Core / Abdômen","g":"Abdômen","d":"Avançado","p":"Base / Principal","f":["Força","Hipertrofia"]},"abdominal infra no solo":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"abdominal invertido na polia":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"abdominal lateral no solo":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"abdominal remador":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"abdominal reto (supra)":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"abdominal tesoura":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"abdominal na máquina":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"abdominal na polia (ajoelhado)":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"elevação diagonal no cabo em pé":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"inclinação lateral no cabo":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"prancha abdominal":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Complementar","f":["Hipertrofia","Resistência"]},"prancha lateral com elevação de perna":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Complementar","f":["Hipertrofia","Resistência"]},"rotação com cabo (de cima para baixo)":{"r":"Core / Abdômen","g":"Abdômen","d":"Iniciante","p":"Isolador / Acessório","f":["Hipertrofia","Resistência"]},"burpee hiit":{"r":"Cardio","g":"Cardio","d":"Avançado","p":"Complementar","f":["Resistência"]},"esteira — caminhada inclinada (30-40 min)":{"r":"Cardio","g":"Cardio","d":"Iniciante","p":"Complementar","f":["Resistência"]},"esteira — hiit intervalado (20 min)":{"r":"Cardio","g":"Cardio","d":"Avançado","p":"Complementar","f":["Resistência"]},"polichinelo / bike sprint":{"r":"Cardio","g":"Cardio","d":"Avançado","p":"Complementar","f":["Resistência"]},"spinning 20kg — hiit tiros (20 min)":{"r":"Cardio","g":"Cardio","d":"Avançado","p":"Complementar","f":["Resistência"]},"spinning 20kg — liss zona 2 (35-45 min)":{"r":"Cardio","g":"Cardio","d":"Iniciante","p":"Complementar","f":["Resistência"]}};
+
+(function() {
+  const MAX_MY_PLANS = 5;
+
+  window.getExerciseClassification = function(ex) {
+    if (!ex) return { r: 'Outros', g: 'Geral', d: 'Intermediário', p: 'Isolador / Acessório', f: ['Hipertrofia', 'Resistência'] };
+    const key = String(ex.name || '').trim().toLowerCase();
+    const hit = window.HERO_EX_CLASSIFICATION && window.HERO_EX_CLASSIFICATION[key];
+    if (hit) return hit;
+    const pm = String(ex.photoCategory || ex.primaryMuscle || '').toLowerCase();
+    let r = 'Outros';
+    if (/perna|quadr|isquio|glút|glut|panturr|abdut|adut|coxa/.test(pm)) r = 'Pernas';
+    else if (/peit/.test(pm)) r = 'Peito';
+    else if (/costa|dorsa|trapéz|trapez|lombar/.test(pm)) r = 'Costas';
+    else if (/ombro|deltoid/.test(pm)) r = 'Ombros';
+    else if (/bícep|bicep|trícep|tricep|antebra|braço|braco/.test(pm)) r = 'Braços';
+    else if (/abd|core|oblíq|obliq/.test(pm)) r = 'Core / Abdômen';
+    else if (/cardio|aerób|aerob|hiit/.test(pm)) r = 'Cardio';
+    return { r, g: ex.primaryMuscle || r, d: 'Intermediário', p: 'Isolador / Acessório', f: ['Hipertrofia', 'Resistência'] };
+  };
+
+  function shuffleArray(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
+  function levelAllowed(exDiff, userLevel) {
+    if (userLevel === 'Iniciante') return exDiff === 'Iniciante';
+    if (userLevel === 'Intermediário') return exDiff === 'Iniciante' || exDiff === 'Intermediário';
+    return true; // Avançado can use all, prioritized by Avançado/Intermediário
+  }
+
+  function levelWeight(exDiff, userLevel) {
+    if (userLevel === 'Iniciante') return exDiff === 'Iniciante' ? 3 : 1;
+    if (userLevel === 'Intermediário') return exDiff === 'Intermediário' ? 3 : (exDiff === 'Iniciante' ? 2 : 1);
+    return exDiff === 'Avançado' ? 3 : (exDiff === 'Intermediário' ? 2 : 1);
+  }
+
+  function roleRank(role) {
+    if (role === 'Base / Principal') return 0;
+    if (role === 'Complementar') return 1;
+    return 2;
+  }
+
+  function getPlaceFilteredPool(place) {
+    const all = (APP_STATE && Array.isArray(APP_STATE.exercises)) ? APP_STATE.exercises : [];
+    const pStr = String(place || '');
+    const isStation = pStr.includes('Home Gym') || pStr.includes('Estação');
+    const isHome = pStr.includes('Casa') && !isStation;
+    const isCal = pStr.includes('Calistenia');
+    const isHiit = pStr.includes('HIIT');
+    const filtered = all.filter(e => {
+      const eq = String(e.equipment || '').toLowerCase();
+      if (isStation) return true;
+      if (isHome) return e.modality === 'Casa' || eq.includes('peso corporal') || eq.includes('halter') || eq.includes('elástic') || eq.includes('banco');
+      if (isCal) return e.modality === 'Calistenia' || eq.includes('peso corporal') || eq.includes('barra fixa') || eq.includes('paralel');
+      if (isHiit) return e.modality === 'HIIT' || e.modality === 'Cardio' || getExerciseClassification(e).r === 'Core / Abdômen' || getExerciseClassification(e).r === 'Cardio';
+      return true;
+    });
+    return filtered.length >= 12 ? filtered : all;
+  }
+
+  // Pick N fresh exercises for a target Macro Região obeying Level, Phase, Role (Base -> Comp -> Iso) & anti-repetition
+  function pickSmartRegionExercises(pool, region, count, userLevel, phaseName, usedGlobalIds, prevSignatureSet) {
+    if (count <= 0) return [];
+    const regPool = pool.filter(e => getExerciseClassification(e).r === region && !usedGlobalIds.has(e.id));
+    if (regPool.length === 0) return [];
+
+    const scoreEx = (e) => {
+      const c = getExerciseClassification(e);
+      let sc = 0;
+      if (levelAllowed(c.d, userLevel)) sc += 30;
+      sc += levelWeight(c.d, userLevel) * 6;
+      if (Array.isArray(c.f) && c.f.includes(phaseName)) sc += 18;
+      // Strongly prefer exercises NOT in the immediately previous AI generation so every generation feels fresh!
+      if (prevSignatureSet && !prevSignatureSet.has(e.id)) sc += 25;
+      // Add controlled randomness for diverse combinations
+      sc += Math.random() * 14;
+      return sc;
+    };
+
+    const bases = shuffleArray(regPool.filter(e => getExerciseClassification(e).p === 'Base / Principal')).sort((a, b) => scoreEx(b) - scoreEx(a));
+    const comps = shuffleArray(regPool.filter(e => getExerciseClassification(e).p === 'Complementar')).sort((a, b) => scoreEx(b) - scoreEx(a));
+    const isos = shuffleArray(regPool.filter(e => getExerciseClassification(e).p === 'Isolador / Acessório')).sort((a, b) => scoreEx(b) - scoreEx(a));
+
+    const chosen = [];
+    const takeFrom = (list, maxTake) => {
+      for (const item of list) {
+        if (chosen.length >= count || maxTake <= 0) break;
+        if (!chosen.some(x => x.id === item.id)) {
+          chosen.push(item);
+          usedGlobalIds.add(item.id);
+          maxTake--;
+        }
+      }
+    };
+
+    // Força prioritizes Base/Principal; Hipertrofia/Resistência mixes Base + Complementar + Isolador
+    const baseQuota = phaseName === 'Força' ? Math.ceil(count * 0.75) : Math.max(1, Math.ceil(count * 0.5));
+    takeFrom(bases, baseQuota);
+    takeFrom(comps, Math.max(1, Math.floor((count - chosen.length) / 2)));
+    takeFrom(isos, count - chosen.length);
+    // Backfill if needed
+    takeFrom(bases, count - chosen.length);
+    takeFrom(comps, count - chosen.length);
+    takeFrom(isos, count - chosen.length);
+
+    return chosen.sort((a, b) => roleRank(getExerciseClassification(a).p) - roleRank(getExerciseClassification(b).p));
+  }
+
+  // Build recovery-aware day splits (48-72h between emphasized muscle group exposures; >=2 days/week when emphasis selected)
+  window.buildRecoveryAwareDayTemplates = function(numDays, focus, includeCardio) {
+    const n = Math.max(1, Math.min(7, Number(numDays) || 4));
+    const ALL_REGIONS = ['Pernas', 'Peito', 'Costas', 'Ombros', 'Braços', 'Core / Abdômen'];
+
+    if (!focus || focus === 'Equilibrado') {
+      const balancedMap = {
+        1: [{ focus: 'Full Body Completo', regions: ['Pernas', 'Peito', 'Costas', 'Ombros', 'Braços', 'Core / Abdômen'] }],
+        2: [
+          { focus: 'Superiores Completo + Core', regions: ['Peito', 'Costas', 'Ombros', 'Braços', 'Core / Abdômen'] },
+          { focus: 'Pernas Completo + Core', regions: ['Pernas', 'Core / Abdômen'] }
+        ],
+        3: [
+          { focus: 'Peito, Ombros e Tríceps', regions: ['Peito', 'Ombros', 'Braços'] },
+          { focus: 'Pernas e Core', regions: ['Pernas', 'Core / Abdômen'] },
+          { focus: 'Costas, Bíceps e Core', regions: ['Costas', 'Braços', 'Core / Abdômen'] }
+        ],
+        4: [
+          { focus: 'Peito, Ombros e Tríceps', regions: ['Peito', 'Ombros', 'Braços'] },
+          { focus: 'Pernas Completo e Core', regions: ['Pernas', 'Core / Abdômen'] },
+          { focus: 'Costas e Bíceps', regions: ['Costas', 'Braços'] },
+          { focus: 'Pernas, Ombros e Core', regions: ['Pernas', 'Ombros', 'Core / Abdômen'] }
+        ],
+        5: [
+          { focus: 'Peito e Tríceps', regions: ['Peito', 'Braços'] },
+          { focus: 'Pernas (Base & Quadríceps)', regions: ['Pernas', 'Core / Abdômen'] },
+          { focus: 'Costas e Bíceps', regions: ['Costas', 'Braços'] },
+          { focus: 'Ombros e Core', regions: ['Ombros', 'Core / Abdômen'] },
+          { focus: 'Pernas (Posterior & Glúteos) + Braços', regions: ['Pernas', 'Braços'] }
+        ],
+        6: [
+          { focus: 'Peito e Tríceps', regions: ['Peito', 'Braços'] },
+          { focus: 'Costas e Bíceps', regions: ['Costas', 'Braços'] },
+          { focus: 'Pernas e Core', regions: ['Pernas', 'Core / Abdômen'] },
+          { focus: 'Peito e Ombros', regions: ['Peito', 'Ombros'] },
+          { focus: 'Costas e Braços', regions: ['Costas', 'Braços'] },
+          { focus: 'Pernas e Core', regions: ['Pernas', 'Core / Abdômen'] }
+        ],
+        7: [
+          { focus: 'Peito e Tríceps', regions: ['Peito', 'Braços'] },
+          { focus: 'Pernas (Ênfase Base)', regions: ['Pernas', 'Core / Abdômen'] },
+          { focus: 'Costas e Bíceps', regions: ['Costas', 'Braços'] },
+          { focus: 'Ombros e Core', regions: ['Ombros', 'Core / Abdômen'] },
+          { focus: 'Peito e Braços', regions: ['Peito', 'Braços'] },
+          { focus: 'Pernas (Posterior & Panturrilhas)', regions: ['Pernas', 'Core / Abdômen'] },
+          { focus: 'Costas, Core e Mobilidade', regions: ['Costas', 'Core / Abdômen'] }
+        ]
+      };
+      const base = (balancedMap[n] || balancedMap[4]).map(d => ({ ...d, regions: d.regions.slice(), addCardio: false }));
+      if (includeCardio) {
+        base.forEach((d, idx) => { if (n <= 3 || idx % 2 === 1 || idx === base.length - 1) d.addCardio = true; });
+      }
+      return base;
+    }
+
+    // Specific Emphasis: guarantee >= 2 non-consecutive days (48-72h recovery!) when n >= 2
+    const targetRegion = focus === 'Abdômen' ? 'Core / Abdômen' : focus;
+    const otherRegions = ALL_REGIONS.filter(r => r !== targetRegion);
+    const emphasisIndices = new Set([0]);
+    if (n === 2) emphasisIndices.add(1);
+    else if (n === 3) emphasisIndices.add(2); // Day 1 & Day 3 (>=48h gap!)
+    else if (n === 4) emphasisIndices.add(2); // Day 1 & Day 3 (>=48h gap!)
+    else if (n === 5) emphasisIndices.add(3); // Day 1 & Day 4 (72h gap!)
+    else if (n === 6) { emphasisIndices.add(3); } // Day 1 & Day 4 (72h gap!)
+    else if (n === 7) { emphasisIndices.add(3); emphasisIndices.add(6); }
+
+    const daysOut = [];
+    let otherCursor = 0;
+    for (let i = 0; i < n; i++) {
+      if (emphasisIndices.has(i)) {
+        const comp = otherRegions[otherCursor % otherRegions.length];
+        otherCursor++;
+        const isFirst = i === 0;
+        daysOut.push({
+          focus: 'Ênfase ' + targetRegion + (isFirst ? ' (Estímulo 1)' : ' (Estímulo 2)') + ' + ' + comp,
+          regions: [targetRegion, targetRegion, comp],
+          emphasisPrimary: targetRegion,
+          addCardio: Boolean(includeCardio && !isFirst)
+        });
+      } else {
+        const r1 = otherRegions[otherCursor % otherRegions.length];
+        const r2 = otherRegions[(otherCursor + 1) % otherRegions.length];
+        otherCursor += 2;
+        daysOut.push({
+          focus: r1 + ' e ' + r2,
+          regions: [r1, r2],
+          addCardio: Boolean(includeCardio)
+        });
+      }
+    }
+    return daysOut;
+  };
+
+  // Override buildThreePhaseProgram with classified 416-exercise smart engine
+  window.buildThreePhaseProgram = function(selectedDays, goal, place, opts) {
+    const o = opts || {};
+    const days = (selectedDays && selectedDays.length) ? selectedDays : ['Segunda-feira', 'Terça-feira', 'Quinta-feira', 'Sexta-feira'];
+    const userLevel = o.level || (APP_STATE.user && APP_STATE.user.level) || 'Intermediário';
+    const focus = o.focus || 'Equilibrado';
+    const mins = Number(o.minutes) || 50;
+    const includeCardio = o.includeCardio !== false;
+    const pool = getPlaceFilteredPool(place);
+
+    const prevSigArr = Array.isArray(APP_STATE.lastAiGeneratedSignatures) ? APP_STATE.lastAiGeneratedSignatures : [];
+    const prevSigSet = new Set(prevSigArr);
+    const currentSignatureIds = new Set();
+
+    // Exercise count per day calibrated by Level + Available Time
+    const baseCount = mins <= 35 ? 4 : mins <= 55 ? 5 : 6;
+    const levelDelta = userLevel === 'Iniciante' ? -1 : (userLevel === 'Avançado' ? 1 : 0);
+    const targetExPerDay = Math.max(4, Math.min(7, baseCount + levelDelta));
+
+    const dayTemplates = buildRecoveryAwareDayTemplates(days.length, focus, includeCardio);
+
+    const phasesMeta = [
+      { name: 'Resistência', weeks: 4, repsMin: 12, repsMax: 18, sets: userLevel === 'Iniciante' ? 3 : 3, rest: 60, level: userLevel, kcal: 420, desc: 'Carga leve a moderada, séries mais longas e base técnica sólida.' },
+      { name: 'Força', weeks: 4, repsMin: 4, repsMax: 6, sets: userLevel === 'Iniciante' ? 3 : 4, rest: 90, level: userLevel, kcal: 465, desc: 'Exercícios multiarticulares/base com cargas mais altas e pausas maiores.' },
+      { name: 'Hipertrofia', weeks: 4, repsMin: 8, repsMax: 12, sets: userLevel === 'Iniciante' ? 3 : 4, rest: 75, level: userLevel, kcal: 510, desc: 'Volume progressivo combinando base e isoladores para máximo ganho muscular.' }
+    ];
+
+    const phases = phasesMeta.map((pm) => {
+      const phaseUsedIds = new Set();
+      // Build base week template for this phase so Week 1..4 stays coherent, while each phase has fresh exercises!
+      const baseWeekDays = days.map((dayName, dIdx) => {
+        const tpl = dayTemplates[dIdx % dayTemplates.length];
+        const dayUsed = new Set();
+        const exList = [];
+
+        // Count how many slots each region gets
+        const regSlots = {};
+        const strengthTarget = tpl.addCardio ? Math.max(3, targetExPerDay - 1) : targetExPerDay;
+        const uniqueRegs = Array.from(new Set(tpl.regions));
+        if (tpl.emphasisPrimary) {
+          const emphSlots = Math.max(3, Math.ceil(strengthTarget * 0.6));
+          regSlots[tpl.emphasisPrimary] = emphSlots;
+          const rem = Math.max(1, strengthTarget - emphSlots);
+          const others = uniqueRegs.filter(r => r !== tpl.emphasisPrimary);
+          others.forEach((r, idx) => { regSlots[r] = Math.max(1, Math.floor(rem / others.length) + (idx < rem % others.length ? 1 : 0)); });
+        } else {
+          uniqueRegs.forEach((r, idx) => {
+            regSlots[r] = Math.max(1, Math.floor(strengthTarget / uniqueRegs.length) + (idx < strengthTarget % uniqueRegs.length ? 1 : 0));
+          });
+        }
+
+        uniqueRegs.forEach(reg => {
+          const need = regSlots[reg] || 1;
+          let picked = pickSmartRegionExercises(pool, reg, need, userLevel, pm.name, dayUsed, new Set([...prevSigSet, ...phaseUsedIds]));
+          if (picked.length < need) {
+            const extra = pickSmartRegionExercises(pool, reg, need - picked.length, userLevel, pm.name, dayUsed, prevSigSet);
+            picked = picked.concat(extra);
+          }
+          picked.forEach(ex => {
+            phaseUsedIds.add(ex.id);
+            currentSignatureIds.add(ex.id);
+            const cls = getExerciseClassification(ex);
+            const isTimed = cls.r === 'Core / Abdômen' && String(ex.name).toLowerCase().includes('prancha');
+            exList.push({
+              exerciseId: ex.id,
+              position: exList.length + 1,
+              technique: (pm.name === 'Hipertrofia' && userLevel === 'Avançado' && cls.p === 'Isolador / Acessório' && exList.length === strengthTarget - 1) ? 'Dropset' : 'Convencional',
+              setsTarget: pm.sets,
+              repsMin: isTimed ? 45 : pm.repsMin,
+              repsMax: isTimed ? 60 : pm.repsMax,
+              restSeconds: pm.rest,
+              targetRir: pm.name === 'Força' ? 2 : 1,
+              measureMode: isTimed ? 'time' : 'reps',
+              notes: `${cls.d} · ${cls.p} · Fase ${pm.name}`
+            });
+          });
+        });
+
+        if (tpl.addCardio) {
+          const cardioPicked = pickSmartRegionExercises(pool, 'Cardio', 1, userLevel, pm.name, dayUsed, prevSigSet);
+          if (cardioPicked.length) {
+            const cex = cardioPicked[0];
+            currentSignatureIds.add(cex.id);
+            exList.push({
+              exerciseId: cex.id,
+              position: exList.length + 1,
+              technique: 'Convencional',
+              setsTarget: 1,
+              repsMin: 15,
+              repsMax: 20,
+              restSeconds: 60,
+              targetRir: 2,
+              durationMinutes: 15,
+              notes: 'Cardio complementar incluído pelo plano IA'
+            });
+          }
+        }
+
+        const dStats = typeof calculateDayWorkoutStats === 'function' ? calculateDayWorkoutStats(exList) : { minutes: mins, kcal: pm.kcal };
+        return {
+          dayName,
+          focus: tpl.focus,
+          durationMinutes: dStats.minutes,
+          estKcal: dStats.kcal,
+          exercises: exList
+        };
+      });
+
+      const weeks = [];
+      for (let w = 1; w <= pm.weeks; w++) {
+        weeks.push({
+          weekNumber: w,
+          days: baseWeekDays.map(d => ({
+            ...d,
+            exercises: d.exercises.map(e => ({ ...e }))
+          }))
+        });
+      }
+      return { name: pm.name, description: pm.desc, level: pm.level, weeks };
+    });
+
+    APP_STATE.lastAiGeneratedSignatures = Array.from(currentSignatureIds);
+    return phases;
+  };
+
+  // Enforce max 5 plans in Meus Treinos with clear user warning modal
+  window.goToMyPlansFromModal = function() { closeModal(); UI_STATE.activeTab = 'workout'; UI_STATE.workoutSubTab = 'my_plans'; renderApp(); };
+
+  window.checkMyPlansLimit = function(actionLabel) {
+    if (!Array.isArray(APP_STATE.workoutPlans)) APP_STATE.workoutPlans = [];
+    if (APP_STATE.workoutPlans.length >= MAX_MY_PLANS) {
+      openModal(
+        '<div class="space-y-4">' +
+          '<div class="flex items-center gap-2 text-amber-400"><i data-lucide="alert-triangle" class="w-5 h-5"></i><h3 class="text-lg font-extrabold text-white">Limite de 5 Treinos Atingido</h3></div>' +
+          '<p class="text-sm text-gray-300">Sua aba <strong>Meus Treinos</strong> já possui <strong>5/5 treinos salvos</strong>. Para ' + escapeHtml(actionLabel || 'adicionar um novo treino') + ', exclua pelo menos 1 treino antigo primeiro.</p>' +
+          '<div class="flex justify-end gap-2 pt-2 border-t border-borderSubtle">' +
+            '<button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-surfaceElevated text-xs font-bold text-gray-300">Fechar</button>' +
+            '<button type="button" onclick="goToMyPlansFromModal()" class="px-4 py-2 rounded-xl bg-accent text-white text-xs font-extrabold">Ir para Meus Treinos</button>' +
+          '</div>' +
+        '</div>'
+      );
+      return false;
+    }
+    return true;
+  };
+
+  window.deleteMyWorkoutPlan = function(planId) {
+    if (!Array.isArray(APP_STATE.workoutPlans)) return;
+    APP_STATE.workoutPlans = APP_STATE.workoutPlans.filter(p => p.id !== planId);
+    markDirty();
+    renderApp();
+    showToast('Treino removido de Meus Treinos.', 'info');
+  };
+
+  window.restoreArchivedProgram = function(planId) {
+    const idx = APP_STATE.workoutPlans.findIndex(p => p.id === planId);
+    if (idx === -1) return;
+    const item = APP_STATE.workoutPlans[idx];
+    if (!item.archivedProgram) return;
+    const prevActive = APP_STATE.periodizedProgram ? JSON.parse(JSON.stringify(APP_STATE.periodizedProgram)) : null;
+    APP_STATE.periodizedProgram = JSON.parse(JSON.stringify(item.archivedProgram));
+    // Swap archived slot with previous active program
+    if (prevActive) {
+      const firstDay = prevActive.phases && prevActive.phases[0] && prevActive.phases[0].weeks[0] && prevActive.phases[0].weeks[0].days[0];
+      APP_STATE.workoutPlans[idx] = {
+        id: 'plan_arch_' + Date.now(),
+        name: prevActive.title || 'Plano Personalizado Anterior',
+        focus: prevActive.subtitle || 'Plano 12 Semanas',
+        splitType: 'Personalizado Antigo',
+        modality: (prevActive.meta && prevActive.meta.level) || 'Musculação',
+        estMinutes: firstDay ? firstDay.durationMinutes : 50,
+        exercises: firstDay ? JSON.parse(JSON.stringify(firstDay.exercises)) : [],
+        archivedProgram: prevActive
+      };
+    } else {
+      APP_STATE.workoutPlans.splice(idx, 1);
+    }
+    UI_STATE.workoutSubTab = 'program';
+    UI_STATE.selectedProgramDay = null;
+    markDirty();
+    renderApp();
+    showToast('Plano personalizado restaurado como ativo!', 'success');
+  };
+
+  // Enhanced AI Questionnaire with Cardio toggle + Core/Abdômen emphasis
+  window.openAiQuestionnaireModal = function() {
+    const prevMeta = (APP_STATE.periodizedProgram && APP_STATE.periodizedProgram.meta) || {};
+    const prevDays = (APP_STATE.periodizedProgram && APP_STATE.periodizedProgram.selectedDays) || ['Segunda-feira', 'Terça-feira', 'Quinta-feira', 'Sexta-feira'];
+    openModal(`
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-extrabold text-white flex items-center gap-2"><i data-lucide="sparkles" class="w-5 h-5 text-accent"></i> Montar Treino Personalizado com IA</h3>
+          <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <p class="text-xs text-gray-400">A IA usa os 416 exercícios classificados por nível, fase e recuperação muscular (48–72h para grupos em ênfase) gerando combinações novas a cada criação.</p>
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block font-semibold text-gray-300 mb-1">Dias da semana que você vai treinar:</label>
+            <div class="grid grid-cols-4 sm:grid-cols-7 gap-1.5" id="aiq-days">
+              ${['Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado','Domingo'].map(d => `
+                <label class="flex items-center gap-1 p-1.5 rounded-lg bg-bgSecondary border border-borderSubtle cursor-pointer text-[10px]">
+                  <input type="checkbox" value="${d}" ${prevDays.includes(d) ? 'checked' : ''} class="accent-sky-500" />
+                  <span>${d.slice(0,3)}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+          <div>
+            <label class="block font-semibold text-gray-300 mb-1">1. Qual é o seu objetivo principal agora?</label>
+            <select id="aiq-goal" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white">
+              ${['Hipertrofia', 'Força Máxima', 'Emagrecimento / Definição', 'Condicionamento'].map(v => `<option value="${v}" ${(prevMeta.goal || APP_STATE.user.goalType) === v ? 'selected' : ''}>${v}</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold text-gray-300 mb-1">2. Seu nível atual</label>
+              <select id="aiq-level" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white">
+                ${['Iniciante', 'Intermediário', 'Avançado'].map(v => `<option value="${v}" ${(prevMeta.level || APP_STATE.user.level) === v ? 'selected' : ''}>${v}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-gray-300 mb-1">3. Onde vai treinar?</label>
+              <select id="aiq-place" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white">
+                ${['Minha Home Gym Completa (Estação + Barras + Bike/Esteira)', 'Musculação (Academia)', 'Treino em Casa', 'Calistenia (Parque/Casa)', 'HIIT / Cardio'].map(v => `<option value="${v}" ${prevMeta.place === v ? 'selected' : ''}>${v}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold text-gray-300 mb-1">4. Tempo disponível por treino</label>
+              <select id="aiq-time" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white">
+                <option value="35" ${Number(prevMeta.minutes) === 35 ? 'selected' : ''}>30–35 min (Rápido)</option>
+                <option value="50" ${!prevMeta.minutes || Number(prevMeta.minutes) === 50 ? 'selected' : ''}>45–55 min (Padrão)</option>
+                <option value="70" ${Number(prevMeta.minutes) === 70 ? 'selected' : ''}>60–75 min (Completo)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-gray-300 mb-1">5. Ênfase muscular (2x+/sem)</label>
+              <select id="aiq-focus" class="w-full px-3 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white">
+                ${['Equilibrado', 'Pernas', 'Peito', 'Costas', 'Ombros', 'Braços', 'Core / Abdômen'].map(v => `<option value="${v}" ${prevMeta.focus === v ? 'selected' : ''}>${v}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-bgSecondary border border-borderSubtle cursor-pointer">
+            <input type="checkbox" id="aiq-cardio" ${prevMeta.includeCardio !== false ? 'checked' : ''} class="accent-sky-500 w-4 h-4" />
+            <span class="font-semibold text-gray-200">Incluir Cardio nos treinos (Spinning, Esteira, Corda ou HIIT)</span>
+          </label>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-borderSubtle">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-surfaceElevated text-sm text-gray-300">Cancelar</button>
+          <button type="button" onclick="submitAiQuestionnaire()" class="px-5 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-white font-bold text-sm">Gerar Novo Plano IA</button>
+        </div>
+      </div>
+    `);
+  };
+
+  window.submitAiQuestionnaire = function(overrideOpts) {
+    const opts = overrideOpts || {
+      goal: document.getElementById('aiq-goal').value,
+      level: document.getElementById('aiq-level').value,
+      place: document.getElementById('aiq-place').value,
+      minutes: Number(document.getElementById('aiq-time').value) || 50,
+      focus: document.getElementById('aiq-focus').value,
+      includeCardio: Boolean(document.getElementById('aiq-cardio') && document.getElementById('aiq-cardio').checked),
+      days: Array.from(document.querySelectorAll('#aiq-days input:checked')).map(cb => cb.value)
+    };
+    const checkedDays = (opts.days && opts.days.length) ? opts.days : ['Segunda-feira', 'Terça-feira', 'Quinta-feira', 'Sexta-feira'];
+
+    // If there is already a previously generated AI program, archive it into Meus Treinos (checking 5-plan cap!)
+    const hasPrevAi = Boolean(APP_STATE.periodizedProgram && APP_STATE.periodizedProgram.isUserGenerated);
+    if (hasPrevAi) {
+      if (!checkMyPlansLimit('arquivar o plano anterior e gerar um novo plano personalizado')) return;
+      const oldProg = JSON.parse(JSON.stringify(APP_STATE.periodizedProgram));
+      const firstDay = oldProg.phases && oldProg.phases[0] && oldProg.phases[0].weeks[0] && oldProg.phases[0].weeks[0].days[0];
+      APP_STATE.workoutPlans.unshift({
+        id: 'plan_arch_' + Date.now(),
+        name: oldProg.title || 'Plano Personalizado Anterior',
+        focus: oldProg.subtitle || 'Plano 12 Semanas Arquivado',
+        splitType: 'Personalizado Antigo',
+        modality: (oldProg.meta && oldProg.meta.level) || 'Musculação',
+        estMinutes: firstDay ? (firstDay.durationMinutes || 50) : 50,
+        exercises: firstDay ? JSON.parse(JSON.stringify(firstDay.exercises)) : [],
+        archivedProgram: oldProg
+      });
+    }
+
+    if (APP_STATE.user) {
+      APP_STATE.user.level = opts.level;
+      APP_STATE.user.goalType = opts.goal;
+    }
+
+    const phases = buildThreePhaseProgram(checkedDays, opts.goal, opts.place, opts);
+    APP_STATE.periodizedProgram = {
+      title: `Plano IA — Ênfase ${opts.focus} (${opts.level})`,
+      subtitle: `${opts.goal} · ${checkedDays.length}x/sem · ${opts.includeCardio ? 'Com Cardio' : 'Sem Cardio'}`,
+      selectedDays: checkedDays,
+      activePhaseIndex: 0,
+      expandedWeek: 1,
+      completedDays: [],
+      isUserGenerated: true,
+      generatedAt: new Date().toISOString(),
+      meta: { ...opts, days: checkedDays },
+      phases
+    };
+
+    if (typeof syncNutritionTargetsFromProfile === 'function') syncNutritionTargetsFromProfile();
+    UI_STATE.workoutSubTab = 'program';
+    UI_STATE.selectedProgramDay = null;
+    markDirty();
+    if (typeof closeModal === 'function') closeModal();
+    UI_STATE.activeTab = 'workout';
+    renderApp();
+    showToast(hasPrevAi ? 'Novo plano IA gerado! O anterior foi salvo em Meus Treinos.' : 'Plano personalizado IA gerado com combinações inéditas!', 'success');
+  };
+
+  window.regenerateFreshAiProgram = function() {
+    const meta = APP_STATE.periodizedProgram && APP_STATE.periodizedProgram.meta;
+    if (!meta) { openAiQuestionnaireModal(); return; }
+    submitAiQuestionnaire(meta);
+  };
+
+  // Guard manual plan saving against the 5-plan cap
+  const _origSaveLibraryPlan = window.saveLibraryPlan;
+  if (typeof _origSaveLibraryPlan === 'function') {
+    window.saveLibraryPlan = function() {
+      if (!checkMyPlansLimit('criar uma nova ficha manual')) return;
+      return _origSaveLibraryPlan.apply(this, arguments);
+    };
+  }
+
+  // Dynamic Combination Matrix for Sugestões de Fichas
+  window.__FICHAS_FILTER = { level: 'Todos', focus: 'Todas', phase: 'Todas', cardio: 'Todos', seed: 1 };
+
+  window.setFichasFilter = function(key, val) {
+    window.__FICHAS_FILTER[key] = val;
+    renderApp();
+  };
+
+  window.rerollFichasCombinations = function() {
+    window.__FICHAS_FILTER.seed = (window.__FICHAS_FILTER.seed || 1) + 1;
+    renderApp();
+    showToast('Novas combinações de fichas sorteadas!', 'info');
+  };
+
+  window.getDynamicSuggestedTemplates = function() {
+    const f = window.__FICHAS_FILTER || { level: 'Todos', focus: 'Todas', phase: 'Todas', cardio: 'Todos' };
+    const levels = f.level === 'Todos' ? ['Iniciante', 'Intermediário', 'Avançado'] : [f.level];
+    const focuses = f.focus === 'Todas' ? ['Equilibrado', 'Pernas', 'Peito', 'Costas', 'Ombros', 'Braços', 'Core / Abdômen'] : [f.focus];
+    const phases = f.phase === 'Todas' ? ['Resistência', 'Força', 'Hipertrofia'] : [f.phase];
+    const pool = (APP_STATE && Array.isArray(APP_STATE.exercises)) ? APP_STATE.exercises : [];
+    const results = [];
+
+    // Build curated matrix (cap at 24 cards when 'Todos' so UI stays snappy; full match when filtered)
+    outer: for (const lv of levels) {
+      for (const foc of focuses) {
+        for (const ph of phases) {
+          if (results.length >= 24) break outer;
+          const addCardio = f.cardio === 'Com Cardio' ? true : f.cardio === 'Sem Cardio' ? false : (ph === 'Resistência' || foc === 'Equilibrado');
+          const dayUsed = new Set();
+          const exCount = lv === 'Iniciante' ? 4 : lv === 'Intermediário' ? 5 : 6;
+          const targetRegs = foc === 'Equilibrado' ? ['Pernas', 'Peito', 'Costas', 'Ombros'] : [foc, foc === 'Pernas' ? 'Core / Abdômen' : 'Pernas'];
+          const exs = [];
+          const strengthN = addCardio ? exCount - 1 : exCount;
+          targetRegs.forEach((reg, idx) => {
+            const need = foc === 'Equilibrado' ? 1 : (idx === 0 ? Math.max(3, strengthN - 1) : Math.max(1, strengthN - Math.max(3, strengthN - 1)));
+            const picked = pickSmartRegionExercises(pool, reg, need, lv, ph, dayUsed, null);
+            picked.forEach(ex => {
+              const cls = getExerciseClassification(ex);
+              exs.push({
+                exerciseId: ex.id,
+                position: exs.length + 1,
+                technique: (ph === 'Hipertrofia' && lv === 'Avançado' && cls.p === 'Isolador / Acessório') ? 'Dropset' : 'Convencional',
+                setsTarget: lv === 'Iniciante' ? 3 : 4,
+                repsMin: ph === 'Força' ? 4 : ph === 'Resistência' ? 12 : 8,
+                repsMax: ph === 'Força' ? 6 : ph === 'Resistência' ? 18 : 12,
+                restSeconds: ph === 'Força' ? 90 : ph === 'Resistência' ? 60 : 75,
+                targetRir: ph === 'Força' ? 2 : 1,
+                notes: `${cls.d} · ${cls.p}`
+              });
+            });
+          });
+          if (addCardio) {
+            const cp = pickSmartRegionExercises(pool, 'Cardio', 1, lv, ph, dayUsed, null);
+            if (cp.length) {
+              exs.push({ exerciseId: cp[0].id, position: exs.length + 1, technique: 'Convencional', setsTarget: 1, repsMin: 15, repsMax: 20, restSeconds: 60, targetRir: 2, durationMinutes: 15, notes: 'Cardio' });
+            }
+          }
+          if (exs.length) {
+            results.push({
+              id: `dyn_${lv}_${foc}_${ph}_${results.length}`.replace(/\s+/g, '_'),
+              name: `${foc === 'Equilibrado' ? 'Full Body Equilibrado' : 'Ênfase ' + foc} · ${ph}`,
+              focus: `${lv} · ${ph}${addCardio ? ' · Com Cardio' : ''}`,
+              level: lv,
+              phase: ph,
+              emphasis: foc,
+              splitType: lv,
+              modality: ph,
+              exercises: exs
+            });
+          }
+        }
+      }
+    }
+    window.__LAST_DYNAMIC_TEMPLATES = results;
+    return results;
+  };
+
+  window.saveDynamicTemplateToMyPlans = function(tplId) {
+    if (!checkMyPlansLimit('salvar esta ficha em Meus Treinos')) return;
+    const list = window.__LAST_DYNAMIC_TEMPLATES || [];
+    const tpl = list.find(t => t.id === tplId);
+    if (!tpl) return;
+    APP_STATE.workoutPlans.unshift({
+      id: 'plan_tpl_' + Date.now(),
+      name: tpl.name,
+      focus: tpl.focus,
+      splitType: tpl.splitType,
+      modality: tpl.modality,
+      estMinutes: typeof calculateDayWorkoutStats === 'function' ? calculateDayWorkoutStats(tpl.exercises).minutes : 45,
+      exercises: JSON.parse(JSON.stringify(tpl.exercises))
+    });
+    UI_STATE.workoutSubTab = 'my_plans';
+    markDirty();
+    renderApp();
+    showToast('Ficha salva em Meus Treinos!', 'success');
+  };
+
+  window.startDynamicTemplateNow = function(tplId) {
+    const list = window.__LAST_DYNAMIC_TEMPLATES || [];
+    const tpl = list.find(t => t.id === tplId);
+    if (!tpl) return;
+    if (APP_STATE.activeSession) { UI_STATE.executionView = true; renderApp(); return; }
+    const sessionExercises = tpl.exercises.map(cfg => {
+      const sets = [];
+      for (let i = 0; i < (cfg.setsTarget || 3); i++) {
+        sets.push({ setNumber: i + 1, weight: 0, reps: cfg.repsMin || 10, rir: cfg.targetRir || 2, rpe: 8, completed: false });
+      }
+      return { exerciseId: cfg.exerciseId, planConfig: JSON.parse(JSON.stringify(cfg)), sets };
+    });
+    APP_STATE.activeSession = {
+      id: 'sess_' + Date.now(),
+      workoutId: tpl.id,
+      workoutName: tpl.name,
+      startedAt: new Date().toISOString(),
+      pausedAt: null,
+      totalPausedMs: 0,
+      status: 'in_progress',
+      exercises: sessionExercises
+    };
+    UI_STATE.selectedExerciseIndex = 0;
+    UI_STATE.executionView = true;
+    if (typeof startPrepTimer === 'function') {
+      UI_STATE.execPhase = 'prep_initial';
+      startPrepTimer(10, { type: 'start_warmup' });
+    }
+    markDirty();
+    renderApp();
+  };
+
+  // Override renderWorkoutScreen cleanly to support:
+  // 1) Plano Personalizado (latest generated + "Gerar Nova Combinação")
+  // 2) Meus Treinos (0..5 cap, empty state when 0, Restore button for archived AI plans, Delete button)
+  // 3) Sugestões de Fichas (interactive filter matrix by Level, Emphasis, Phase, Cardio + Reroll)
+  const _origRenderWorkoutScreen = window.renderWorkoutScreen;
+  window.renderWorkoutScreen = function() {
+    const sub = UI_STATE.workoutSubTab || 'program';
+    const isFem = APP_STATE.user && APP_STATE.user.sex === 'female';
+    const accentGrad = isFem ? 'from-pink-500 to-fuchsia-600' : 'from-sky-400 to-blue-600';
+    const plansCount = Array.isArray(APP_STATE.workoutPlans) ? APP_STATE.workoutPlans.length : 0;
+    const dynTpls = sub === 'suggestions' ? getDynamicSuggestedTemplates() : (window.__LAST_DYNAMIC_TEMPLATES || []);
+
+    const headerHtml = `
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-extrabold text-white">Treinos & Fichas</h1>
+          <p class="text-sm text-gray-400">Plano IA classificado por nível, fase e recuperação (48–72h) · Meus Treinos (até 5).</p>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" onclick="openAiQuestionnaireModal()" class="px-3.5 py-2.5 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-accent font-bold text-xs sm:text-sm flex items-center gap-1.5 transition">
+            <i data-lucide="wand-2" class="w-4 h-4"></i> Montar com IA
+          </button>
+          <button type="button" onclick="if(checkMyPlansLimit('criar uma nova ficha manual')) openLibraryPlanBuilderModal();" class="px-3.5 py-2.5 rounded-xl bg-gradient-to-r ${accentGrad} text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow transition">
+            <i data-lucide="plus" class="w-4 h-4"></i> Criar Nova Ficha
+          </button>
+        </div>
+      </div>
+
+      <div class="flex gap-2 overflow-x-auto pb-1">
+        <button type="button" onclick="UI_STATE.workoutSubTab='program'; UI_STATE.selectedProgramDay=null; renderApp();" class="shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition ${sub==='program' ? `bg-gradient-to-r ${accentGrad} text-white shadow` : 'bg-surface border border-borderSubtle text-gray-300'}">Plano Personalizado (12 Sem)</button>
+        <button type="button" onclick="UI_STATE.workoutSubTab='my_plans'; renderApp();" class="shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition ${sub==='my_plans' ? `bg-gradient-to-r ${accentGrad} text-white shadow` : 'bg-surface border border-borderSubtle text-gray-300'}">Meus Treinos (${plansCount}/5)</button>
+        <button type="button" onclick="UI_STATE.workoutSubTab='suggestions'; renderApp();" class="shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition ${sub==='suggestions' ? `bg-gradient-to-r ${accentGrad} text-white shadow` : 'bg-surface border border-borderSubtle text-gray-300'}">Sugestões de Fichas</button>
+      </div>
+    `;
+
+    if (sub === 'program') {
+      const progBanner = `
+        <div class="rounded-2xl bg-surface border border-accent/35 p-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs text-gray-300">
+            <strong class="text-white">Não curtiu esta combinação?</strong> Gere uma nova lista obedecendo seu nível, fase e ênfase — o plano atual vai para <em>Meus Treinos</em> (até 5).
+          </div>
+          <button type="button" onclick="regenerateFreshAiProgram()" class="px-3.5 py-2 rounded-xl bg-accent hover:bg-accentHover text-white font-bold text-xs flex items-center gap-1.5 shrink-0 shadow transition">
+            <i data-lucide="shuffle" class="w-3.5 h-3.5"></i> Gerar Nova Combinação
+          </button>
+        </div>
+      `;
+      return `<div class="space-y-5 fade-in">${headerHtml}${!UI_STATE.selectedProgramDay ? progBanner : ''}${renderPeriodizedProgramView(accentGrad)}</div>`;
+    }
+
+    if (sub === 'my_plans') {
+      if (plansCount === 0) {
+        return `
+          <div class="space-y-5 fade-in">
+            ${headerHtml}
+            <div class="rounded-2xl bg-surface border border-dashed border-borderSubtle p-8 text-center space-y-3">
+              <div class="w-12 h-12 mx-auto rounded-2xl bg-accent/15 text-accent flex items-center justify-center"><i data-lucide="folder-open" class="w-6 h-6"></i></div>
+              <h3 class="text-base font-extrabold text-white">Meus Treinos está vazio (0/5)</h3>
+              <p class="text-xs text-gray-400 max-w-md mx-auto">Aqui ficam apenas os treinos que você montar manualmente, salvar das sugestões ou seus planos personalizados antigos (limite de até 5 treinos).</p>
+              <div class="flex flex-wrap justify-center gap-2 pt-2">
+                <button type="button" onclick="openLibraryPlanBuilderModal()" class="px-4 py-2 rounded-xl bg-accent text-white text-xs font-bold">+ Criar Ficha Manual</button>
+                <button type="button" onclick="UI_STATE.workoutSubTab='suggestions'; renderApp();" class="px-4 py-2 rounded-xl bg-surfaceElevated border border-borderSubtle text-gray-200 text-xs font-bold">Explorar Sugestões</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div class="space-y-5 fade-in">
+          ${headerHtml}
+          <div class="grid gap-4">
+            ${APP_STATE.workoutPlans.map((plan) => `
+              <div class="rounded-2xl bg-surface border border-borderSubtle p-5 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-bgSecondary border border-borderSubtle text-gray-300">${escapeHtml(plan.modality || 'Musculação')}</span>
+                      <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-accent/15 text-accent">${escapeHtml(plan.splitType || 'Manual')}</span>
+                    </div>
+                    <h2 class="text-lg font-extrabold text-white">${escapeHtml(plan.name)}</h2>
+                    <p class="text-xs text-gray-400 mt-0.5">${escapeHtml(plan.focus || '')} · ${(plan.exercises || []).length} exercícios · ~${formatMinutesHuman(calculateDayWorkoutStats(plan.exercises || []).minutes)}</p>
+                  </div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    ${plan.archivedProgram ? `<button type="button" onclick="restoreArchivedProgram('${plan.id}')" class="px-3 py-2 rounded-xl bg-accent/15 hover:bg-accent/25 border border-accent/35 text-xs font-bold text-accent flex items-center gap-1.5"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Restaurar Plano 12 Sem</button>` : ''}
+                    <button type="button" onclick="openPlanEditorModal('${plan.id}')" class="px-3 py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-semibold text-gray-200 flex items-center gap-1.5"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> Editar</button>
+                    <button type="button" onclick="startWorkout('${plan.id}')" class="px-4 py-2 rounded-xl bg-gradient-to-r ${accentGrad} text-white font-bold text-xs flex items-center gap-1.5 shadow"><i data-lucide="play" class="w-4 h-4"></i> Iniciar</button>
+                    <button type="button" onclick="deleteMyWorkoutPlan('${plan.id}')" class="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400" title="Excluir treino"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // Sub-tab: Sugestões de Fichas (Dynamic Filterable Matrix)
+    const f = window.__FICHAS_FILTER;
+    return `
+      <div class="space-y-5 fade-in">
+        ${headerHtml}
+        <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-white">Combinador Inteligente de Fichas (${dynTpls.length} combinações exibidas)</h3>
+            <button type="button" onclick="rerollFichasCombinations()" class="px-3 py-1.5 rounded-xl bg-accent hover:bg-accentHover text-white text-xs font-bold flex items-center gap-1.5 shadow">
+              <i data-lucide="shuffle" class="w-3.5 h-3.5"></i> Sortear Novas Combinações
+            </button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Nível</label>
+              <select onchange="setFichasFilter('level', this.value)" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white">
+                ${['Todos', 'Iniciante', 'Intermediário', 'Avançado'].map(v => `<option value="${v}" ${f.level===v?'selected':''}>${v}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Ênfase Muscular</label>
+              <select onchange="setFichasFilter('focus', this.value)" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white">
+                ${['Todas', 'Equilibrado', 'Pernas', 'Peito', 'Costas', 'Ombros', 'Braços', 'Core / Abdômen'].map(v => `<option value="${v}" ${f.focus===v?'selected':''}>${v}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Fase</label>
+              <select onchange="setFichasFilter('phase', this.value)" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white">
+                ${['Todas', 'Resistência', 'Força', 'Hipertrofia'].map(v => `<option value="${v}" ${f.phase===v?'selected':''}>${v}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Cardio</label>
+              <select onchange="setFichasFilter('cardio', this.value)" class="w-full px-2.5 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-white">
+                ${['Todos', 'Com Cardio', 'Sem Cardio'].map(v => `<option value="${v}" ${f.cardio===v?'selected':''}>${v}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-4">
+          ${dynTpls.map(tpl => {
+            const st = calculateDayWorkoutStats(tpl.exercises);
+            return `
+              <div class="rounded-2xl bg-surface border border-borderSubtle p-4 space-y-3 flex flex-col justify-between">
+                <div class="space-y-2.5">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex gap-1.5 flex-wrap">
+                      <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-accent/15 text-accent">${escapeHtml(tpl.level)}</span>
+                      <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-bgSecondary border border-borderSubtle text-gray-300">${escapeHtml(tpl.phase)}</span>
+                    </div>
+                    <span class="text-[11px] font-mono text-gray-400">~${formatMinutesHuman(st.minutes)} · ${tpl.exercises.length} exerc.</span>
+                  </div>
+                  <h3 class="text-base font-extrabold text-white">${escapeHtml(tpl.name)}</h3>
+                  <div class="space-y-1.5 border-t border-borderSubtle/60 pt-2">
+                    ${tpl.exercises.map((item, i) => {
+                      const ex = getExerciseById(item.exerciseId);
+                      return `
+                        <div class="flex items-center gap-2 text-xs">
+                          <span class="font-mono text-accent font-bold w-4">${i+1}.</span>
+                          <span class="text-gray-200 truncate flex-1">${escapeHtml(ex.name)}</span>
+                          <span class="text-[11px] text-gray-400 font-mono shrink-0">${item.durationMinutes ? item.durationMinutes + 'm' : item.setsTarget + '×' + item.repsMin + '-' + item.repsMax}</span>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+                <div class="flex gap-2 pt-2 border-t border-borderSubtle">
+                  <button type="button" onclick="saveDynamicTemplateToMyPlans('${tpl.id}')" class="flex-1 py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-xs font-bold text-white">Salvar (${plansCount}/5)</button>
+                  <button type="button" onclick="startDynamicTemplateNow('${tpl.id}')" class="flex-1 py-2 rounded-xl bg-gradient-to-r ${accentGrad} text-white text-xs font-extrabold shadow">Iniciar Agora</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  };
+})();
+</script>
+<script>
+// === HERO GYM v33: Future-Proof Exercise Incorporation & Auto-Classifier ===
+(function() {
+  // Rule-based auto-classifier following Guia de Classificação (used for any future/custom exercises)
+  window.autoClassifyExercise = function(ex) {
+    const name = String((ex && ex.name) || '').trim();
+    const nLow = name.toLowerCase();
+    const pm = String((ex && (ex.photoCategory || ex.primaryMuscle)) || '').trim().toLowerCase();
+    const eq = String((ex && ex.equipment) || '').trim().toLowerCase();
+
+    // 1. Macro Região
+    let r = (ex && ex.macroRegion) || '';
+    if (!r) {
+      if (/perna|quadr|isquio|glút|glut|panturr|abdut|adut|posterior|coxa/.test(pm) || /agachamento|leg press|stiff|flexora|extensora|panturrilha|afundo|búlgaro|bulgaro|elevação pélvica|hip thrust|abdu|adu/.test(nLow)) r = 'Pernas';
+      else if (/peit/.test(pm) || /supino|crucifixo|crossover|cross over|peck deck|flexão de braço/.test(nLow)) r = 'Peito';
+      else if (/costa|dorsa|trapéz|trapez|lombar/.test(pm) || /remada|puxada|pulldown|barra fixa|levantamento terra|encolhimento/.test(nLow)) r = 'Costas';
+      else if (/ombro|deltoid/.test(pm) || /desenvolvimento|elevação lateral|elevação frontal|face pull|arnold/.test(nLow)) r = 'Ombros';
+      else if (/bícep|bicep|trícep|tricep|antebra|braço|braco/.test(pm) || /rosca|tríceps|triceps|testa|francês|frances|mergulho/.test(nLow)) r = 'Braços';
+      else if (/abd|core|oblíq|obliq/.test(pm) || /abdom|prancha|crunch|infra|oblíq|obliq/.test(nLow)) r = 'Core / Abdômen';
+      else if (/cardio|aerób|aerob|hiit/.test(pm) || /spinning|esteira|corrida|corda|elíptico|bike|bicicleta|burpee/.test(nLow)) r = 'Cardio';
+      else r = 'Outros';
+    }
+
+    // 2. Dificuldade (Iniciante | Intermediário | Avançado)
+    let d = (ex && ex.difficulty) || '';
+    if (!d) {
+      if (/explosiv|salto|pliom|olímpic|olimpic|arranco|arremesso|pistol|dragon|muscle up|barra fixa|paralelas|búlgaro|bulgaro|atrás da nuca|hiit|sprint/.test(nLow)) {
+        d = 'Avançado';
+      } else if (/máquina|maquina|elástico|elastico|mini band|polia|cabo|sentad|extensora|flexora|peck deck|smith|guiad/.test(nLow + ' ' + eq)) {
+        d = 'Iniciante';
+      } else if (/halter|barra|unilateral|step|inclinad|declinad|sumô|sumo|stiff|terra|livre|remada|afundo/.test(nLow + ' ' + eq)) {
+        d = 'Intermediário';
+      } else {
+        d = 'Intermediário';
+      }
+    }
+
+    // 3. Papel na Ênfase (Base / Principal | Complementar | Isolador / Acessório)
+    let p = (ex && ex.emphasisRole) || '';
+    if (!p) {
+      if (/agachamento|leg press|stiff|terra|supino|puxada|remada|barra fixa|desenvolvimento|mergulho|afundo|búlgaro|bulgaro|elevação pélvica|hip thrust|flexão de braço/.test(nLow)) {
+        p = 'Base / Principal';
+      } else if (r === 'Cardio' || r === 'Core / Abdômen' || /prancha|estabiliz|mobilidade|step-up|subida no step/.test(nLow)) {
+        p = 'Complementar';
+      } else {
+        p = 'Isolador / Acessório';
+      }
+    }
+
+    // 4. Fases de Treino
+    let f = (ex && Array.isArray(ex.trainingPhases) && ex.trainingPhases.length) ? ex.trainingPhases : null;
+    if (!f) {
+      if (r === 'Cardio') f = ['Resistência'];
+      else if (p === 'Base / Principal') f = ['Força', 'Hipertrofia'];
+      else f = ['Hipertrofia', 'Resistência'];
+    }
+
+    return { r, g: (ex && (ex.photoCategory || ex.primaryMuscle)) || r, d, p, f };
+  };
+
+  // Upgrade getExerciseClassification:
+  // Priority: (1) Explicit inline fields on exercise -> (2) Classified table (416) -> (3) Smart Auto-Classifier
+  window.getExerciseClassification = function(ex) {
+    if (!ex) return { r: 'Outros', g: 'Geral', d: 'Intermediário', p: 'Isolador / Acessório', f: ['Hipertrofia', 'Resistência'] };
+    if (ex.macroRegion && ex.difficulty && ex.emphasisRole && Array.isArray(ex.trainingPhases) && ex.trainingPhases.length) {
+      return { r: ex.macroRegion, g: ex.photoCategory || ex.primaryMuscle || ex.macroRegion, d: ex.difficulty, p: ex.emphasisRole, f: ex.trainingPhases };
+    }
+    const key = String(ex.name || '').trim().toLowerCase();
+    const hit = window.HERO_EX_CLASSIFICATION && window.HERO_EX_CLASSIFICATION[key];
+    const auto = window.autoClassifyExercise(ex);
+    if (hit) {
+      return {
+        r: ex.macroRegion || hit.r,
+        g: ex.photoCategory || hit.g || ex.primaryMuscle || hit.r,
+        d: ex.difficulty || hit.d,
+        p: ex.emphasisRole || hit.p,
+        f: (Array.isArray(ex.trainingPhases) && ex.trainingPhases.length) ? ex.trainingPhases : hit.f
+      };
+    }
+    return auto;
+  };
+
+  // Standard future-proof registration API: adds/updates any new exercises into INITIAL_DB + APP_STATE
+  // and auto-populates macroRegion, difficulty, emphasisRole, trainingPhases + HERO_EX_CLASSIFICATION
+  window.registerHeroExercises = function(items) {
+    if (!Array.isArray(items) || !items.length) return 0;
+    const targets = [];
+    if (window.INITIAL_DB && Array.isArray(window.INITIAL_DB.exercises)) targets.push(window.INITIAL_DB.exercises);
+    if (typeof APP_STATE !== 'undefined' && APP_STATE && Array.isArray(APP_STATE.exercises)) targets.push(APP_STATE.exercises);
+
+    let addedOrUpdated = 0;
+    items.forEach(raw => {
+      if (!raw || !raw.name) return;
+      const cls = window.getExerciseClassification(raw);
+      const enriched = {
+        ...raw,
+        id: raw.id || ('ex_custom_' + String(raw.name).toLowerCase().replace(/[^a-z0-9]+/g, '_')),
+        macroRegion: cls.r,
+        difficulty: cls.d,
+        emphasisRole: cls.p,
+        trainingPhases: cls.f
+      };
+      // Register into HERO_EX_CLASSIFICATION map so all engines recognize it immediately
+      if (!window.HERO_EX_CLASSIFICATION) window.HERO_EX_CLASSIFICATION = {};
+      window.HERO_EX_CLASSIFICATION[String(enriched.name).trim().toLowerCase()] = {
+        r: enriched.macroRegion,
+        g: enriched.photoCategory || enriched.primaryMuscle || enriched.macroRegion,
+        d: enriched.difficulty,
+        p: enriched.emphasisRole,
+        f: enriched.trainingPhases
+      };
+      targets.forEach(list => {
+        const idx = list.findIndex(e => e.id === enriched.id || String(e.name || '').trim().toLowerCase() === String(enriched.name).trim().toLowerCase());
+        if (idx === -1) list.push({ ...enriched });
+        else list[idx] = { ...list[idx], ...enriched };
+      });
+      addedOrUpdated++;
+    });
+    return addedOrUpdated;
+  };
+
+  // Enrich & deduplicate all exercises on startup so every exercise carries its classification metadata
+  window.enrichAllExercisesClassification = function() {
+    const lists = [];
+    if (window.INITIAL_DB && Array.isArray(window.INITIAL_DB.exercises)) lists.push(window.INITIAL_DB.exercises);
+    if (typeof APP_STATE !== 'undefined' && APP_STATE && Array.isArray(APP_STATE.exercises)) lists.push(APP_STATE.exercises);
+    lists.forEach(list => {
+      const seenNames = new Set();
+      for (let i = list.length - 1; i >= 0; i--) {
+        const ex = list[i];
+        const key = String((ex && ex.name) || '').trim().toLowerCase();
+        if (!key) continue;
+        if (seenNames.has(key)) {
+          list.splice(i, 1);
+          continue;
+        }
+        seenNames.add(key);
+        const cls = window.getExerciseClassification(ex);
+        ex.macroRegion = cls.r;
+        ex.difficulty = cls.d;
+        ex.emphasisRole = cls.p;
+        ex.trainingPhases = cls.f;
+      }
+    });
+  };
+
+  window.addEventListener('load', function() {
+    setTimeout(function() { window.enrichAllExercisesClassification(); }, 100);
+  });
+})();
 </script>
 </body>
 </html>
