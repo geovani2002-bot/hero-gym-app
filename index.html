@@ -5818,42 +5818,9 @@ function renderExecutionScreen() {
         </div>
       </div>
 
-      <div id="rest-timer-banner" class="hidden rounded-2xl ${isPrep ? 'bg-amber-950/80 border-amber-500/40' : 'bg-sky-950/80 border-sky-500/40'} border p-4 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p id="rest-timer-label" class="text-xs font-bold ${isPrep ? 'text-amber-400' : 'text-sky-400'} uppercase">${isPrep ? 'Preparação (10s) — Posicione-se!' : 'Descanso Ativo'}</p>
-            <p id="rest-timer-value" class="text-3xl font-extrabold font-mono text-white">${formatDuration(UI_STATE.restTimer.remainingSec)}</p>
-          </div>
-          <div class="flex gap-2">
-            <button type="button" onclick="togglePauseExecutionAll()" class="px-3 py-2 rounded-xl bg-surface text-xs font-bold text-white">${UI_STATE.restTimer.paused ? 'Retomar' : 'Pausar'}</button>
-            <button type="button" onclick="adjustRestTimer(-15)" class="px-2.5 py-2 rounded-xl bg-surface text-xs font-bold text-white">-15s</button>
-            <button type="button" onclick="adjustRestTimer(15)" class="px-2.5 py-2 rounded-xl bg-surface text-xs font-bold text-white">+15s</button>
-            <input id="rest-timer-edit-input" type="number" min="5" max="600" step="5" value="${UI_STATE.restTimer.remainingSec}" onchange="setRestTimerSeconds(this.value)" class="w-14 px-2 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-xs font-mono font-bold text-white text-center" title="Editar tempo restante (segundos)" />
-            <button type="button" onclick="skipRestTimer()" class="px-3 py-2 rounded-xl bg-accent text-xs font-bold text-white">${isPrep ? 'Pular Prep.' : 'Pular'}</button>
-          </div>
-        </div>
-
-        ${UI_STATE.lastFeedback && !isPrep ? `
-          <div class="pt-3 border-t border-white/10 space-y-2">
-            <p class="text-xs font-bold text-white">Como foi a execução desta série? <span class="text-gray-400 font-normal">(calibra a IA)</span></p>
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-              ${RIR_FEELINGS.map(f => {
-                const active = Number(UI_STATE.lastFeedback.rir) === f.rir;
-                return `
-                  <button type="button" onclick="setLastSetFeeling(${UI_STATE.lastFeedback.exIdx}, ${UI_STATE.lastFeedback.setIdx}, ${f.rir})" class="text-left p-2 rounded-xl border transition ${active ? 'bg-accent border-accent text-white shadow' : 'bg-bgPrimary/70 border-borderSubtle text-gray-200 hover:bg-surface'}">
-                    <p class="text-[11px] font-bold leading-tight">${f.label}</p>
-                    <p class="text-[10px] ${active ? 'text-white/85' : 'text-gray-400'} mt-0.5">${f.sub}</p>
-                  </button>
-                `;
-              }).join('')}
-            </div>
-          </div>
-        ` : ''}
-      </div>
-
       <div class="flex gap-2 overflow-x-auto pb-1">
         ${s.exercises.map((ex, i) => `
-          <button type="button" onclick="UI_STATE.selectedExerciseIndex=${i}; renderApp();" class="shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border ${i === idx ? 'bg-accent text-white border-accent' : 'bg-surface text-gray-300 border-borderSubtle'}">${i + 1}. ${escapeHtml(getExerciseById(ex.exerciseId).name.split(' ')[0])}</button>
+          <button type="button" onclick="selectExecExerciseTab(${i});" class="shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border ${i === idx ? 'bg-accent text-white border-accent' : 'bg-surface text-gray-300 border-borderSubtle'}">${i + 1}. ${escapeHtml(getExerciseById(ex.exerciseId).name.split(' ')[0])}</button>
         `).join('')}
       </div>
 
@@ -5901,9 +5868,10 @@ function renderExecutionScreen() {
           ${(() => {
             const exMode = getExecExerciseMode(cur, meta);
             const qtyUnit = exMode === 'cardio' ? 'min' : exMode === 'time' ? 'seg' : 'reps';
-            const wtUnit = exMode === 'cardio' ? 'km' : 'kg';
+            const wtMeta = typeof getExecWeightMeta === 'function' ? getExecWeightMeta(cur, meta) : { unit: exMode === 'cardio' ? 'km' : 'kg', step: exMode === 'cardio' ? 0.5 : 2.5, max: 500 };
+            const wtUnit = wtMeta.unit;
             const qtyStep = (exMode === 'time' || exMode === 'cardio') ? 5 : 1;
-            const wtStep = exMode === 'cardio' ? 0.5 : 2.5;
+            const wtStep = wtMeta.step;
             return `
               <div class="flex items-center justify-between text-[11px] text-gray-400 px-1">
                 <span>Edite a <strong class="text-accent">Série #1</strong> → replica nas demais em tempo real</span>
@@ -5956,59 +5924,73 @@ function renderExecutionScreen() {
 
         if (isRunningCountdown) {
           const isPrepPhase = (phase === 'prep' || phase === 'prep_initial');
-          const barBg = 'bg-accent/25';
-          const lblTxt = phase === 'prep_initial' ? 'Prepare-se para o Aquecimento!' : isPrepPhase ? 'Prepare-se!' : 'Descanso';
+          const lblTxt = phase === 'prep_initial' ? 'PREPARAÇÃO INICIAL (10s)' : isPrepPhase ? 'PREPARE-SE! (10s)' : 'DESCANSO ATIVO';
+          const fb = UI_STATE.lastFeedback;
+          const fbExObj = (fb && s.exercises[fb.exIdx]) ? s.exercises[fb.exIdx] : cur;
+          const fbExMeta = fbExObj ? getExerciseById(fbExObj.exerciseId) : meta;
+          const fbIsTimed = typeof isTimedOrCardioExercise === 'function' ? isTimedOrCardioExercise(fbExObj, fbExMeta) : false;
+          const fbSetObj = (fb && fbExObj && fbExObj.sets && fbExObj.sets[fb.setIdx]) ? fbExObj.sets[fb.setIdx] : null;
           return `
             <div class="relative overflow-hidden rounded-3xl bg-surface border border-accent/45 p-5 space-y-4 shadow-xl">
-              <!-- Barra estilo XP esvaziando -->
-              <div id="phase-xp-bar" class="absolute inset-y-0 left-0 ${barBg} transition-all duration-500 pointer-events-none" style="width:${pct.toFixed(1)}%"></div>
+              <div id="phase-xp-bar" class="absolute inset-y-0 left-0 bg-accent/25 transition-all duration-500 pointer-events-none" style="width:${pct.toFixed(1)}%"></div>
               <div class="relative z-10 space-y-4">
-                <div class="flex items-center justify-between gap-3">
-                  <button type="button" onclick="adjustRestTimer(15)" class="w-12 h-12 rounded-2xl bg-bgSecondary/90 hover:bg-surfaceElevated border border-borderSubtle text-white font-mono font-extrabold text-xs flex flex-col items-center justify-center transition" title="Adicionar +15 segundos">
-                    <span>+15s</span>
-                  </button>
-                  <div class="text-center">
-                    <p id="phase-countdown-val" class="text-4xl font-extrabold font-mono text-white leading-none">${rem < 60 ? String(rem).padStart(2, '0') : formatDuration(rem)}</p>
-                    <p class="text-xs font-bold text-accent mt-1">${lblTxt}</p>
-                  </div>
-                  <button type="button" onclick="togglePauseExecutionAll()" class="w-12 h-12 rounded-2xl bg-bgSecondary/90 hover:bg-surfaceElevated border border-borderSubtle text-white flex items-center justify-center transition" title="${isPaused ? 'Retomar' : 'Pausar'}">
-                    <i data-lucide="${isPaused ? 'play' : 'pause'}" class="w-5 h-5"></i>
-                  </button>
+                <div>
+                  <p id="rest-timer-label" class="text-xs font-extrabold uppercase tracking-wider text-accent">${lblTxt}</p>
+                  <p id="phase-countdown-val" class="text-4xl font-extrabold font-mono text-white leading-tight mt-0.5">${formatDuration(rem)}</p>
+                </div>
+
+                <!-- Controles estilo Foto 1: Pausar, -15s, +15s, campo editável e Pular -->
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="togglePauseExecutionAll()" class="px-3.5 py-2 rounded-xl bg-bgSecondary/95 hover:bg-surfaceElevated border border-borderSubtle text-xs font-bold text-white transition">${isPaused ? 'Retomar' : 'Pausar'}</button>
+                  <button type="button" onclick="adjustRestTimer(-15)" class="px-3 py-2 rounded-xl bg-bgSecondary/95 hover:bg-surfaceElevated border border-borderSubtle text-xs font-bold text-white transition">-15s</button>
+                  <button type="button" onclick="adjustRestTimer(15)" class="px-3 py-2 rounded-xl bg-bgSecondary/95 hover:bg-surfaceElevated border border-borderSubtle text-xs font-bold text-white transition">+15s</button>
+                  <input id="rest-timer-edit-input" type="number" min="5" max="600" step="5" value="${rem}" onchange="setRestTimerSeconds(this.value)" class="w-16 px-2 py-2 rounded-xl bg-bgSecondary/95 border border-borderSubtle text-xs font-mono font-bold text-white text-center" title="Editar tempo restante (segundos)" />
+                  <button type="button" onclick="skipRestTimer()" class="px-4 py-2 rounded-xl bg-accent hover:bg-accentHover text-white font-extrabold text-xs shadow transition">${isPrepPhase ? 'Pular Prep.' : 'Pular'}</button>
                 </div>
 
                 ${nextExMeta ? `
-                  <div class="p-2.5 rounded-xl bg-bgSecondary/85 border border-emerald-500/30 flex items-center gap-3">
+                  <div class="p-2.5 rounded-xl bg-bgSecondary/90 border border-emerald-500/35 flex items-center gap-3">
                     <div onclick="event.stopPropagation(); openGifZoomModalById('${nextExMeta.id}')" class="relative w-12 h-12 rounded-lg bg-white overflow-hidden shrink-0 flex items-center justify-center cursor-zoom-in border border-borderSubtle" title="Toque para ampliar o GIF">
                       ${nextExMeta.gifUrl ? `<img referrerpolicy="no-referrer" src="${nextExMeta.gifUrl}" class="w-full h-full object-contain" />` : `<span class="text-[10px] text-gray-800 font-bold">GIF</span>`}
                       <span class="absolute bottom-0.5 right-0.5 text-[8px] px-1 rounded bg-black/75 text-white">🔍</span>
                     </div>
                     <div class="min-w-0">
-                      <p class="text-[10px] font-bold uppercase text-emerald-400">Próximo Exercício</p>
+                      <p class="text-[10px] font-extrabold uppercase text-emerald-400">Próximo Exercício</p>
                       <p class="text-xs font-bold text-white truncate">${escapeHtml(nextExMeta.name)}</p>
                     </div>
                   </div>
                 ` : ''}
 
-                ${UI_STATE.lastFeedback && !isPrepPhase ? `
-                  <div class="pt-2 border-t border-white/10 space-y-2">
-                    <p class="text-[11px] font-bold text-white">Como foi esta série? <span class="text-gray-400 font-normal">(calibra a sugestão de carga)</span></p>
-                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                      ${RIR_FEELINGS.map(f => {
-                        const active = Number(UI_STATE.lastFeedback.rir) === f.rir;
-                        return `
-                          <button type="button" onclick="setLastSetFeeling(${UI_STATE.lastFeedback.exIdx}, ${UI_STATE.lastFeedback.setIdx}, ${f.rir})" class="text-left p-2 rounded-xl border transition ${active ? 'bg-accent border-accent text-white shadow' : 'bg-bgPrimary/80 border-borderSubtle text-gray-200 hover:bg-surface'}">
-                            <p class="text-[11px] font-bold leading-tight">${f.label}</p>
-                            <p class="text-[10px] ${active ? 'text-white/85' : 'text-gray-400'} mt-0.5">${f.sub}</p>
-                          </button>
-                        `;
-                      }).join('')}
-                    </div>
+                ${fb && !isPrepPhase ? `
+                  <div class="pt-3 border-t border-white/10 space-y-2.5">
+                    <p class="text-xs font-bold text-white">Como foi a execução de <span class="text-accent">${escapeHtml(fbExMeta ? fbExMeta.name : 'exercício atual')}</span>? <span class="text-gray-400 font-normal">(calibra a IA)</span></p>
+                    ${fbIsTimed ? `
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        ${TIME_RPE_FEELINGS.map(f => {
+                          const active = fbSetObj && fbSetObj.feedbackGiven && Number(fbSetObj.rpeTier) === f.rpeTier;
+                          return `
+                            <button type="button" onclick="setLastTimeSetFeeling(${fb.exIdx}, ${fb.setIdx}, ${f.rpeTier}, ${f.rirEquiv})" class="text-left p-2.5 rounded-xl border transition ${active ? 'bg-accent border-accent text-white shadow' : 'bg-bgPrimary/85 border-borderSubtle text-gray-200 hover:bg-surface'}">
+                              <p class="text-xs font-extrabold leading-tight">${f.label}</p>
+                              <p class="text-[10px] ${active ? 'text-white/90' : 'text-gray-400'} mt-1 leading-snug">${f.sub}</p>
+                            </button>
+                          `;
+                        }).join('')}
+                      </div>
+                    ` : `
+                      <div class="grid grid-cols-2 gap-2">
+                        ${RIR_FEELINGS.map(f => {
+                          const active = fbSetObj && fbSetObj.feedbackGiven && Number(fb.rir) === f.rir;
+                          return `
+                            <button type="button" onclick="setLastSetFeeling(${fb.exIdx}, ${fb.setIdx}, ${f.rir})" class="text-left p-2.5 rounded-xl border transition ${active ? 'bg-accent border-accent text-white shadow' : 'bg-bgPrimary/85 border-borderSubtle text-gray-200 hover:bg-surface'}">
+                              <p class="text-xs font-bold leading-tight">${f.label}</p>
+                              <p class="text-[10px] ${active ? 'text-white/85' : 'text-gray-400'} mt-0.5">${f.sub}</p>
+                            </button>
+                          `;
+                        }).join('')}
+                      </div>
+                    `}
                   </div>
                 ` : ''}
-
-                <button type="button" onclick="skipRestTimer()" class="w-full py-3.5 rounded-2xl bg-accent hover:bg-accentHover text-white font-extrabold text-sm shadow-lg transition">
-                  Próximo
-                </button>
               </div>
             </div>
           `;
@@ -12704,6 +12686,471 @@ window.HERO_HOME_GYM_MAP = {"abdução de quadril sentada com elástico":"Elást
     });
 
     return phases;
+  };
+})();
+</script>
+<script>
+// === HERO GYM v44: Unified Bottom Rest Dock, Time RPE 1-10 Scale & Unbreakable Execution Ticker ===
+window.TIME_RPE_FEELINGS = [
+  { rpeTier: 1, rirEquiv: 4, label: 'Nível 1 a 3 (Muito Leve)', sub: 'Você consegue conversar normalmente sem ficar ofegante.' },
+  { rpeTier: 2, rirEquiv: 3, label: 'Nível 4 a 6 (Moderado)', sub: 'A respiração acelera e você fala em frases curtas. Na prancha, o músculo começa a aquecer e exigir concentração.' },
+  { rpeTier: 3, rirEquiv: 2, label: 'Nível 7 a 8 (Intenso)', sub: 'Difícil falar mais do que uma ou duas palavras. Na prancha, o abdômen começa a tremer e a queimar; na bike, as pernas pesam e a respiração fica bem forte.' },
+  { rpeTier: 4, rirEquiv: 0, label: 'Nível 9 a 10 (Máximo)', sub: 'Esforço total, impossível falar. É o ponto em que você só aguenta mais alguns segundos antes de falhar ou perder a postura.' }
+];
+
+(function() {
+  window.isTimedOrCardioExercise = function(cur, meta) {
+    if (!meta && cur && typeof getExerciseById === 'function') meta = getExerciseById(cur.exerciseId);
+    const td = typeof getTargetTimeDetails === 'function' ? getTargetTimeDetails(cur, meta) : null;
+    if (td && (td.isCardio || td.mode === 'time')) return true;
+    if (cur && cur.planConfig && (cur.planConfig.measureMode === 'time' || cur.planConfig.measureMode === 'cardio' || Number(cur.planConfig.durationMinutes) > 0)) return true;
+    if (meta && meta.primaryMuscle === 'Cardio') return true;
+    const nm = String((meta && meta.name) || '').toLowerCase();
+    return nm.includes('prancha') || nm.includes('isometr');
+  };
+
+  window.setLastTimeSetFeeling = function(exIdx, setIdx, rpeTier, rirEquiv) {
+    const s = APP_STATE && APP_STATE.activeSession;
+    if (!s || !s.exercises[exIdx] || !s.exercises[exIdx].sets[setIdx]) return;
+    const st = s.exercises[exIdx].sets[setIdx];
+    st.rpeTier = rpeTier;
+    st.rir = rirEquiv;
+    st.feedbackGiven = true;
+    if (UI_STATE.lastFeedback) {
+      UI_STATE.lastFeedback.rir = rirEquiv;
+      UI_STATE.lastFeedback.rpeTier = rpeTier;
+    }
+    markDirty();
+    renderApp();
+    showToast('Esforço registrado para calibrar a meta de tempo!', 'success');
+  };
+
+  // Override getProgressionSuggestion for TIME/CARDIO exercises -> suggests increasing/keeping TIME instead of weight!
+  const _origGetProgSug = window.getProgressionSuggestion;
+  window.getProgressionSuggestion = function(exerciseId, planExerciseConfig) {
+    const meta = typeof getExerciseById === 'function' ? getExerciseById(exerciseId) : null;
+    const isTimed = window.isTimedOrCardioExercise({ exerciseId, planConfig: planExerciseConfig }, meta);
+    if (!isTimed) {
+      return typeof _origGetProgSug === 'function' ? _origGetProgSug.apply(this, arguments) : { title: '' };
+    }
+
+    // Find latest feedback set for this timed/cardio exercise (in active session or history)
+    let fbSet = null;
+    if (APP_STATE && APP_STATE.activeSession) {
+      const aEx = (APP_STATE.activeSession.exercises || []).find(e => e.exerciseId === exerciseId);
+      if (aEx) {
+        const list = (aEx.sets || []).filter(st => st.feedbackGiven);
+        if (list.length) fbSet = list[list.length - 1];
+      }
+    }
+    if (!fbSet && APP_STATE && Array.isArray(APP_STATE.sessions)) {
+      const sorted = [...APP_STATE.sessions].filter(s => s && s.status === 'completed').sort((a, b) => new Date(b.finishedAt || 0) - new Date(a.finishedAt || 0));
+      for (const sess of sorted) {
+        const ex = (sess.exercises || []).find(e => e.exerciseId === exerciseId);
+        if (ex) {
+          const list = (ex.sets || []).filter(st => st.feedbackGiven);
+          if (list.length) { fbSet = list[list.length - 1]; break; }
+        }
+      }
+    }
+
+    if (!fbSet) {
+      return {
+        type: 'none',
+        title: 'Sem sugestão de tempo ainda — inicie o exercício e classifique o esforço no descanso.'
+      };
+    }
+
+    const td = typeof getTargetTimeDetails === 'function' ? getTargetTimeDetails({ planConfig: planExerciseConfig }, meta) : { isCardio: false, mins: 0, secs: 45 };
+    const isMin = td.isCardio || td.mins > 0;
+    const unit = isMin ? 'min' : 'seg';
+    const baseVal = Number(fbSet.reps) || (isMin ? (td.mins || 20) : (td.secs || 45));
+    const tier = Number(fbSet.rpeTier) || (fbSet.rir >= 4 ? 1 : fbSet.rir >= 3 ? 2 : fbSet.rir >= 1 ? 3 : 4);
+
+    if (tier === 1) {
+      const delta = isMin ? 5 : 15;
+      return { type: 'increase', title: `Sugestão de Tempo: aumente para ${baseVal + delta} ${unit} (+${delta} ${unit} — esforço Muito Leve).` };
+    }
+    if (tier === 2) {
+      const delta = isMin ? 3 : 10;
+      return { type: 'increase', title: `Sugestão de Tempo: aumente para ${baseVal + delta} ${unit} (+${delta} ${unit} — esforço Moderado).` };
+    }
+    if (tier === 3) {
+      return { type: 'maintain', title: `Sugestão de Tempo: mantenha ${baseVal} ${unit} — zona intensa ideal!` };
+    }
+    return { type: 'maintain', title: `Sugestão de Tempo: mantenha ${baseVal} ${unit} (ou reduza leve) para preservar a postura.` };
+  };
+
+  // Clean exercise tab switching: starts fresh 10s prep or fresh work clock so timer NEVER freezes at 00:00!
+  window.selectExecExerciseTab = function(newIdx) {
+    UI_STATE.selectedExerciseIndex = newIdx;
+    if (!UI_STATE.restTimer || !UI_STATE.restTimer.running) {
+      UI_STATE.execPhase = 'work';
+      UI_STATE.execPhaseStartedAt = Date.now();
+      UI_STATE.execPhasePausedMs = 0;
+      UI_STATE.execPhasePausedAt = null;
+    }
+    renderApp();
+  };
+
+  // Override updateExecutionTimerBanner so it updates our single bottom dock cleanly (no ghost top banner!)
+  window.updateExecutionTimerBanner = function() {
+    const valEl = document.getElementById('phase-countdown-val');
+    const barEl = document.getElementById('phase-xp-bar');
+    const editInp = document.getElementById('rest-timer-edit-input');
+    const lblEl = document.getElementById('rest-timer-label');
+    if (!UI_STATE || !UI_STATE.restTimer) return;
+    const rem = Math.max(0, Number(UI_STATE.restTimer.remainingSec) || 0);
+    const total = Math.max(1, Number(UI_STATE.restTimer.totalSec) || 60);
+    const pct = Math.max(0, Math.min(100, (rem / total) * 100));
+    if (valEl) valEl.textContent = formatDuration(rem);
+    if (barEl) barEl.style.width = pct.toFixed(1) + '%';
+    if (editInp && document.activeElement !== editInp) editInp.value = rem;
+    if (lblEl) {
+      lblEl.textContent = UI_STATE.execPhase === 'prep_initial'
+        ? 'PREPARAÇÃO INICIAL (10s)'
+        : UI_STATE.restTimer.mode === 'prep'
+          ? 'PREPARE-SE! (10s)'
+          : 'DESCANSO ATIVO';
+    }
+  };
+
+  // UNBREAKABLE GLOBAL 500ms EXECUTION TICKER:
+  // Ensures total workout clock, Warmup clock, Progressive (Prancha) clock, Regressive (Cardio) clock,
+  // and Rest/Prep countdown NEVER freeze — even after page reload, tab switch, or dynamic template start!
+  setInterval(function() {
+    if (typeof APP_STATE === 'undefined' || !APP_STATE || !APP_STATE.activeSession) return;
+    if (typeof UI_STATE === 'undefined' || !UI_STATE || !UI_STATE.executionView) return;
+
+    const s = APP_STATE.activeSession;
+    const isPaused = (s.status === 'paused');
+
+    // 1. Update total workout elapsed clock
+    const totalEl = document.getElementById('exec-elapsed-timer');
+    if (totalEl && typeof getActiveElapsedSeconds === 'function') {
+      totalEl.textContent = formatDuration(getActiveElapsedSeconds());
+    }
+
+    // 2. Auto-initialize execPhaseStartedAt if in warmup/work and it was missing (fixes frozen 00:00 / 30:00!)
+    if (!UI_STATE.restTimer || !UI_STATE.restTimer.running) {
+      if (!UI_STATE.execPhase || UI_STATE.execPhase === 'rest' || UI_STATE.execPhase === 'prep' || UI_STATE.execPhase === 'prep_initial') {
+        UI_STATE.execPhase = 'work';
+      }
+      if (!UI_STATE.execPhaseStartedAt) {
+        UI_STATE.execPhaseStartedAt = Date.now();
+        UI_STATE.execPhasePausedMs = 0;
+        UI_STATE.execPhasePausedAt = isPaused ? Date.now() : null;
+      }
+      if (isPaused && !UI_STATE.execPhasePausedAt) {
+        UI_STATE.execPhasePausedAt = Date.now();
+      } else if (!isPaused && UI_STATE.execPhasePausedAt) {
+        UI_STATE.execPhasePausedMs = (UI_STATE.execPhasePausedMs || 0) + (Date.now() - UI_STATE.execPhasePausedAt);
+        UI_STATE.execPhasePausedAt = null;
+      }
+    }
+
+    // 3. Call the v35 visual updater directly every 500ms!
+    if (typeof window.updateExecPhaseVisuals === 'function') {
+      window.updateExecPhaseVisuals();
+    }
+  }, 500);
+})();
+</script>
+<script>
+// === HERO GYM v45: Bike 20kg (nv) & Esteira (até 12 km/h) — HIIT & Contínuo ===
+(function() {
+  const CARDIO_UPGRADES = {
+    'ex_bike_hiit': {
+      name: 'Bike Spinning 20 kg — HIIT (Tiros)',
+      equipment: 'Bicicleta Spinning 20 kg',
+      cardioType: 'bike_hiit',
+      instructions: 'Tiros intensos na roda de inércia de 20 kg (ex.: 30s forte / 30s leve). Ajuste a intensidade (nv) na roda e acompanhe o cronômetro regressivo.'
+    },
+    'ex_bike_liss': {
+      name: 'Bike Spinning 20 kg — Contínuo (Sem Tiros)',
+      equipment: 'Bicicleta Spinning 20 kg',
+      cardioType: 'bike_continuous',
+      instructions: 'Pedal contínuo sem tiros (Zona 2 / resistência) na roda de 20 kg. Mantenha cadência firme e registre a intensidade (nv) e o tempo.'
+    },
+    'ex_esteira_hiit': {
+      name: 'Esteira — HIIT (Tiros até 12 km/h)',
+      equipment: 'Esteira (até 12 km/h)',
+      cardioType: 'treadmill_hiit',
+      instructions: 'Tiros rápidos na esteira até 12 km/h intercalados com caminhada de recuperação. Registre a velocidade de pico (km/h) e o tempo total.'
+    },
+    'ex_esteira_inclinada': {
+      name: 'Esteira — Contínuo (Caminhada / Corrida até 12 km/h)',
+      equipment: 'Esteira (até 12 km/h)',
+      cardioType: 'treadmill_continuous',
+      instructions: 'Caminhada inclinada ou corrida contínua sem tiros (até 12 km/h). Registre a velocidade média (km/h) e o tempo total.'
+    }
+  };
+
+  window.getExecWeightMeta = function(cur, meta) {
+    const nm = String((meta && meta.name) || '').toLowerCase();
+    const eq = String((meta && meta.equipment) || '').toLowerCase();
+    const id = String((meta && meta.id) || '');
+    const isBike = id.includes('bike') || nm.includes('bike') || nm.includes('spinning') || eq.includes('spinning');
+    const isTreadmill = id.includes('esteira') || nm.includes('esteira') || nm.includes('corrida') || eq.includes('esteira');
+    if (isBike) return { unit: 'nv', label: 'Intensidade Bike (nv)', step: 1, max: 20 };
+    if (isTreadmill) return { unit: 'km/h', label: 'Velocidade (até 12 km/h)', step: 0.5, max: 12 };
+    const isCardio = meta && meta.primaryMuscle === 'Cardio';
+    if (isCardio) return { unit: 'km', label: 'Distância (km)', step: 0.5, max: 100 };
+    return { unit: 'kg', label: 'Carga (kg)', step: 2.5, max: 500 };
+  };
+
+  // Clamp treadmill speed to max 12 km/h when editing inline
+  const _origOnExecInput = window.onExecSetFieldInput;
+  if (typeof _origOnExecInput === 'function') {
+    window.onExecSetFieldInput = function(exIdx, setIdx, field, rawVal, shouldToast) {
+      const s = APP_STATE && APP_STATE.activeSession;
+      if (field === 'weight' && s && s.exercises[exIdx]) {
+        const meta = getExerciseById(s.exercises[exIdx].exerciseId);
+        const wm = window.getExecWeightMeta(s.exercises[exIdx], meta);
+        let num = Number(rawVal);
+        if (Number.isFinite(num) && wm.max && num > wm.max) {
+          rawVal = wm.max;
+          const el = document.getElementById('inp-exec-' + exIdx + '-' + setIdx + '-weight');
+          if (el) el.value = wm.max;
+          if (shouldToast) showToast('Limite máximo da esteira: ' + wm.max + ' ' + wm.unit, 'info');
+        }
+      }
+      return _origOnExecInput.call(this, exIdx, setIdx, field, rawVal, shouldToast);
+    };
+  }
+
+  // Upgrade the 4 Cardio exercise definitions in place (preserving exact IDs & GIFs!) + update Home Gym & Classification maps
+  window.applyV45CardioProfiles = function() {
+    const lists = [];
+    if (window.INITIAL_DB && Array.isArray(window.INITIAL_DB.exercises)) lists.push(window.INITIAL_DB.exercises);
+    if (typeof APP_STATE !== 'undefined' && APP_STATE && Array.isArray(APP_STATE.exercises)) lists.push(APP_STATE.exercises);
+
+    lists.forEach(list => {
+      list.forEach(ex => {
+        if (ex && CARDIO_UPGRADES[ex.id]) {
+          const u = CARDIO_UPGRADES[ex.id];
+          ex.name = u.name;
+          ex.equipment = u.equipment;
+          ex.cardioType = u.cardioType;
+          ex.instructions = u.instructions;
+          ex.homeGymCompatible = true;
+          ex.homeGymEquipment = u.equipment;
+        }
+      });
+    });
+
+    Object.values(CARDIO_UPGRADES).forEach(u => {
+      const k = u.name.trim().toLowerCase();
+      if (window.HERO_HOME_GYM_MAP) window.HERO_HOME_GYM_MAP[k] = u.equipment;
+      if (window.HERO_EX_CLASSIFICATION) {
+        window.HERO_EX_CLASSIFICATION[k] = {
+          r: 'Cardio', g: 'Cardio',
+          d: u.cardioType.includes('hiit') ? 'Intermediário' : 'Iniciante',
+          p: 'Complementar',
+          f: ['Resistência']
+        };
+      }
+    });
+  };
+
+  window.applyV45CardioProfiles();
+  window.addEventListener('load', function() {
+    setTimeout(function() { window.applyV45CardioProfiles(); }, 180);
+  });
+})();
+</script>
+<script>
+// === HERO GYM v46: HIIT Interval Tracker & Differentiated Audio Cues ===
+(function() {
+  window.isHiitExercise = function(cur, meta) {
+    if (!meta && cur && typeof getExerciseById === 'function') meta = getExerciseById(cur.exerciseId);
+    if (!meta) return false;
+    const id = String(meta.id || '').toLowerCase();
+    const nm = String(meta.name || '').toLowerCase();
+    const ct = String(meta.cardioType || '').toLowerCase();
+    if (ct.includes('hiit') || id.includes('hiit') || id === 'ex_burpee') return true;
+    return nm.includes('hiit') || nm.includes('tiros') || nm.includes('sprint');
+  };
+
+  window.getHiitProtocol = function(cur, meta) {
+    const cfg = (cur && cur.planConfig) || {};
+    const nm = String((meta && meta.name) || '').toLowerCase();
+    const isTreadmill = nm.includes('esteira');
+    const workSec = Math.max(10, Math.min(300, Math.round(Number(cfg.hiitWorkSec) || (isTreadmill ? 60 : 30))));
+    const restSec = Math.max(10, Math.min(300, Math.round(Number(cfg.hiitRestSec) || (isTreadmill ? 60 : 30))));
+    return { workSec, restSec };
+  };
+
+  window.computeHiitIntervalState = function(elapsedSec, workSec, restSec) {
+    const e = Math.max(0, Math.floor(elapsedSec || 0));
+    const w = Math.max(5, Math.floor(workSec || 30));
+    const r = Math.max(5, Math.floor(restSec || 30));
+    const cycle = w + r;
+    const round = Math.floor(e / cycle) + 1;
+    const pos = e % cycle;
+    const isSprint = pos < w;
+    const rem = isSprint ? (w - pos) : (cycle - pos);
+    const totalBlock = isSprint ? w : r;
+    const pct = Math.max(0, Math.min(100, (rem / totalBlock) * 100));
+    return { round, isSprint, rem, totalBlock, pct };
+  };
+
+  window.setHiitPreset = function(exIdx, workSec, restSec) {
+    const s = APP_STATE && APP_STATE.activeSession;
+    if (!s || !s.exercises[exIdx]) return;
+    if (!s.exercises[exIdx].planConfig) s.exercises[exIdx].planConfig = {};
+    s.exercises[exIdx].planConfig.hiitWorkSec = workSec;
+    s.exercises[exIdx].planConfig.hiitRestSec = restSec;
+    markDirty();
+    renderApp();
+    showToast(`Protocolo HIIT ajustado: ${workSec}s tiro / ${restSec}s recuperação`, 'info');
+  };
+
+  window.updateHiitConfigField = function(exIdx, field, rawVal) {
+    const s = APP_STATE && APP_STATE.activeSession;
+    if (!s || !s.exercises[exIdx]) return;
+    const secs = Math.max(10, Math.min(300, Math.round(Number(rawVal) || 30)));
+    if (!s.exercises[exIdx].planConfig) s.exercises[exIdx].planConfig = {};
+    if (field === 'work') s.exercises[exIdx].planConfig.hiitWorkSec = secs;
+    else s.exercises[exIdx].planConfig.hiitRestSec = secs;
+    markDirty();
+    showToast(`Intervalo HIIT atualizado (${secs}s).`, 'info');
+  };
+
+  function playTone(freq, dur, vol, type, delaySec) {
+    try {
+      if (typeof unlockAudioContext === 'function') unlockAudioContext();
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!window.__v46AudioCtx) window.__v46AudioCtx = new Ctx();
+      const ctx = window.__v46AudioCtx;
+      if (ctx.state === 'suspended') ctx.resume();
+      const t0 = ctx.currentTime + (delaySec || 0);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(vol || 0.14, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    } catch (e) {}
+  }
+
+  window.playHiitCountdownPip = function() { playTone(820, 0.09, 0.12, 'sine', 0); };
+  window.playHiitSprintBeep = function() {
+    playTone(980, 0.12, 0.18, 'triangle', 0);
+    playTone(1320, 0.22, 0.2, 'triangle', 0.14);
+  };
+  window.playHiitRecoverBeep = function() {
+    playTone(660, 0.14, 0.15, 'sine', 0);
+    playTone(440, 0.22, 0.14, 'sine', 0.16);
+  };
+
+  // Inject HIIT protocol selector & live HIIT interval banner into renderExecutionScreen ONLY for HIIT exercises
+  const _prevRenderExec = window.renderExecutionScreen;
+  if (typeof _prevRenderExec === 'function') {
+    window.renderExecutionScreen = function() {
+      let out = _prevRenderExec.apply(this, arguments);
+      const s = APP_STATE && APP_STATE.activeSession;
+      if (!s) return out;
+      const idx = Math.min(UI_STATE.selectedExerciseIndex || 0, s.exercises.length - 1);
+      const cur = s.exercises[idx];
+      const meta = cur ? getExerciseById(cur.exerciseId) : null;
+      if (!cur || !meta || !window.isHiitExercise(cur, meta)) return out;
+
+      const proto = window.getHiitProtocol(cur, meta);
+      const elapsed = typeof getExecPhaseElapsedSec === 'function' ? getExecPhaseElapsedSec() : 0;
+      const st = window.computeHiitIntervalState(elapsed, proto.workSec, proto.restSec);
+
+      // 1. Inject compact HIIT protocol bar right before the Concluir button inside Vamos lá! (when in work phase)
+      if (UI_STATE.execPhase === 'work' && (!UI_STATE.restTimer || !UI_STATE.restTimer.running)) {
+        const hiitBanner = `
+          <div id="hiit-live-box" class="relative overflow-hidden rounded-2xl border ${st.isSprint ? 'border-accent bg-accent/15' : 'border-emerald-500/45 bg-emerald-500/10'} p-3.5 text-left space-y-2 transition-all">
+            <div id="hiit-live-bar" class="absolute inset-y-0 left-0 ${st.isSprint ? 'bg-accent/25' : 'bg-emerald-500/20'} transition-all duration-300 pointer-events-none" style="width:${st.pct.toFixed(1)}%"></div>
+            <div class="relative z-10 flex items-center justify-between gap-2">
+              <div>
+                <p id="hiit-live-phase" class="text-xs font-extrabold uppercase tracking-wider ${st.isSprint ? 'text-accent' : 'text-emerald-400'}">${st.isSprint ? '🔥 TIRO #' + st.round + ' — ACELERA!' : '💨 RECUPERAÇÃO #' + st.round + ' — SOLTA O RITMO'}</p>
+                <p class="text-[10px] text-gray-300 mt-0.5">Protocolo: ${proto.workSec}s tiro / ${proto.restSec}s recuperação · Avisos sonoros ativos</p>
+              </div>
+              <span id="hiit-live-clock" class="text-2xl font-extrabold font-mono text-white shrink-0">${formatDuration(st.rem)}</span>
+            </div>
+            <div class="relative z-10 flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10 text-[10px]">
+              <span class="text-gray-400 font-bold">Intervalos:</span>
+              <button type="button" onclick="setHiitPreset(${idx}, 20, 40)" class="px-2 py-0.5 rounded-lg bg-bgSecondary/90 border ${proto.workSec===20&&proto.restSec===40?'border-accent text-accent':'border-borderSubtle text-gray-300'} font-bold">20/40s</button>
+              <button type="button" onclick="setHiitPreset(${idx}, 30, 30)" class="px-2 py-0.5 rounded-lg bg-bgSecondary/90 border ${proto.workSec===30&&proto.restSec===30?'border-accent text-accent':'border-borderSubtle text-gray-300'} font-bold">30/30s</button>
+              <button type="button" onclick="setHiitPreset(${idx}, 40, 20)" class="px-2 py-0.5 rounded-lg bg-bgSecondary/90 border ${proto.workSec===40&&proto.restSec===20?'border-accent text-accent':'border-borderSubtle text-gray-300'} font-bold">40/20s</button>
+              <button type="button" onclick="setHiitPreset(${idx}, 60, 60)" class="px-2 py-0.5 rounded-lg bg-bgSecondary/90 border ${proto.workSec===60&&proto.restSec===60?'border-accent text-accent':'border-borderSubtle text-gray-300'} font-bold">60/60s</button>
+              <div class="inline-flex items-center gap-1 ml-auto bg-bgSecondary/90 border border-borderSubtle rounded-lg px-1.5 py-0.5">
+                <input type="number" min="10" max="300" step="5" value="${proto.workSec}" onchange="updateHiitConfigField(${idx}, 'work', this.value)" class="w-9 bg-transparent text-accent font-mono font-bold text-center focus:outline-none" title="Segundos de tiro" />
+                <span class="text-gray-500">/</span>
+                <input type="number" min="10" max="300" step="5" value="${proto.restSec}" onchange="updateHiitConfigField(${idx}, 'rest', this.value)" class="w-9 bg-transparent text-emerald-400 font-mono font-bold text-center focus:outline-none" title="Segundos de recuperação" />
+                <span class="text-gray-400">s</span>
+              </div>
+            </div>
+          </div>
+        `;
+        out = out.replace(
+          '<button type="button" onclick="concludeCurrentExecPhase()"',
+          hiitBanner + '
+            <button type="button" onclick="concludeCurrentExecPhase()"'
+        );
+      }
+      return out;
+    };
+  }
+
+  // Hook into updateExecPhaseVisuals to update HIIT banner live & trigger 3-2-1 / Sprint / Recover audio cues!
+  const _prevUpdateVisuals = window.updateExecPhaseVisuals;
+  window.updateExecPhaseVisuals = function() {
+    if (typeof _prevUpdateVisuals === 'function') _prevUpdateVisuals.apply(this, arguments);
+    const s = APP_STATE && APP_STATE.activeSession;
+    if (!s || s.status === 'paused' || UI_STATE.execPhase !== 'work') return;
+    if (UI_STATE.restTimer && UI_STATE.restTimer.running) return;
+
+    const idx = Math.min(UI_STATE.selectedExerciseIndex || 0, s.exercises.length - 1);
+    const cur = s.exercises[idx];
+    const meta = cur ? getExerciseById(cur.exerciseId) : null;
+    if (!cur || !meta || !window.isHiitExercise(cur, meta)) return;
+
+    const proto = window.getHiitProtocol(cur, meta);
+    const elapsed = typeof getExecPhaseElapsedSec === 'function' ? getExecPhaseElapsedSec() : 0;
+    const st = window.computeHiitIntervalState(elapsed, proto.workSec, proto.restSec);
+
+    const clkEl = document.getElementById('hiit-live-clock');
+    const phEl = document.getElementById('hiit-live-phase');
+    const barEl = document.getElementById('hiit-live-bar');
+    const boxEl = document.getElementById('hiit-live-box');
+    if (clkEl) clkEl.textContent = formatDuration(st.rem);
+    if (phEl) {
+      phEl.textContent = st.isSprint ? ('🔥 TIRO #' + st.round + ' — ACELERA!') : ('💨 RECUPERAÇÃO #' + st.round + ' — SOLTA O RITMO');
+      phEl.className = 'text-xs font-extrabold uppercase tracking-wider ' + (st.isSprint ? 'text-accent' : 'text-emerald-400');
+    }
+    if (barEl) {
+      barEl.style.width = st.pct.toFixed(1) + '%';
+      barEl.className = 'absolute inset-y-0 left-0 ' + (st.isSprint ? 'bg-accent/25' : 'bg-emerald-500/20') + ' transition-all duration-300 pointer-events-none';
+    }
+    if (boxEl) {
+      boxEl.className = 'relative overflow-hidden rounded-2xl border ' + (st.isSprint ? 'border-accent bg-accent/15' : 'border-emerald-500/45 bg-emerald-500/10') + ' p-3.5 text-left space-y-2 transition-all';
+    }
+
+    // Audio cues (strictly once per transition/countdown second)
+    const blockStateKey = s.id + '_' + idx + '_' + st.round + '_' + (st.isSprint ? 'S' : 'R');
+    if (elapsed > 0 && window.__v46HiitBlockKey && window.__v46HiitBlockKey !== blockStateKey) {
+      if (st.isSprint) window.playHiitSprintBeep();
+      else window.playHiitRecoverBeep();
+    }
+    window.__v46HiitBlockKey = blockStateKey;
+
+    if (st.rem >= 1 && st.rem <= 3) {
+      const pipKey = blockStateKey + '_pip_' + st.rem;
+      if (window.__v46HiitPipKey !== pipKey) {
+        window.__v46HiitPipKey = pipKey;
+        window.playHiitCountdownPip();
+      }
+    }
   };
 })();
 </script>
