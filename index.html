@@ -10342,6 +10342,9 @@ window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"
           <p class="text-sm text-gray-400">Plano IA classificado por nível, fase e recuperação (48–72h) · Meus Treinos (até 5).</p>
         </div>
         <div class="flex gap-2">
+          <button type="button" onclick="openImportWorkoutSheetModal()" class="px-3 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition" title="Importar ficha de Excel, PDF ou Imagem">
+            <i data-lucide="file-up" class="w-4 h-4"></i> Importar Ficha
+          </button>
           <button type="button" onclick="openAiQuestionnaireModal()" class="px-3.5 py-2.5 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-accent font-bold text-xs sm:text-sm flex items-center gap-1.5 transition">
             <i data-lucide="wand-2" class="w-4 h-4"></i> Montar com IA
           </button>
@@ -11756,6 +11759,666 @@ window.HERO_EX_CLASSIFICATION = {"abdução de quadril sentada com elástico":{"
     } catch (e) {
       showToast('Erro ao exportar JSON.', 'error');
     }
+  };
+})();
+</script>
+<script>
+// === HERO GYM v41: Guide-Based 85% Emphasis + Zero-Repeat Phase Evolution + Sheet Importer ===
+(function() {
+  // 1. Exact 5-day (and scalable 1..7-day) Emphasis Matrix based on Matriz 5 Dias & Fases
+  const EMPHASIS_5D_BLUEPRINTS = {
+    'Pernas': [
+      { focus: 'Ênfase Pernas 1 (Quadríceps, Adutores & Panturrilha)', regions: ['Pernas'], emphasisPrimary: 'Pernas', finisher: 'Core / Abdômen' },
+      { focus: 'Equilibrado Push (Peito, Ombros & Tríceps)', regions: ['Peito', 'Ombros', 'Braços'] },
+      { focus: 'Equilibrado Pull (Costas, Trapézio & Bíceps)', regions: ['Costas', 'Braços'] },
+      { focus: 'Ênfase Pernas 2 (Posterior, Abdutores & Glúteos)', regions: ['Pernas'], emphasisPrimary: 'Pernas', finisher: 'Core / Abdômen' },
+      { focus: 'Equilibrado Upper (Peito, Costas, Ombros & Braços)', regions: ['Peito', 'Costas', 'Ombros', 'Braços'] }
+    ],
+    'Peito': [
+      { focus: 'Ênfase Peito 1 (Supino Reto, Superior & Isoladores)', regions: ['Peito'], emphasisPrimary: 'Peito', finisher: 'Core / Abdômen' },
+      { focus: 'Equilibrado Pernas Completo', regions: ['Pernas'] },
+      { focus: 'Equilibrado Pull (Costas, Trapézio & Bíceps)', regions: ['Costas', 'Braços'] },
+      { focus: 'Ênfase Peito 2 (Inclinado, Declinado & Cabos)', regions: ['Peito'], emphasisPrimary: 'Peito', finisher: 'Core / Abdômen' },
+      { focus: 'Equilibrado Ombros, Braços & Pernas 2', regions: ['Ombros', 'Braços', 'Pernas'] }
+    ],
+    'Costas': [
+      { focus: 'Ênfase Costas 1 (Largura: Puxadas, Pulldown & Trapézio)', regions: ['Costas'], emphasisPrimary: 'Costas', finisher: 'Core / Abdômen' },
+      { focus: 'Equilibrado Push (Peito, Ombros & Tríceps)', regions: ['Peito', 'Ombros', 'Braços'] },
+      { focus: 'Equilibrado Pernas Completo', regions: ['Pernas'] },
+      { focus: 'Ênfase Costas 2 (Espessura: Remadas & Lombar)', regions: ['Costas'], emphasisPrimary: 'Costas', finisher: 'Core / Abdômen' },
+      { focus: 'Equilibrado Braços & Ombros', regions: ['Braços', 'Ombros'] }
+    ],
+    'Ombros': [
+      { focus: 'Ênfase Ombros 1 (Desenvolvimento & Deltoide Lateral)', regions: ['Ombros'], emphasisPrimary: 'Ombros', finisher: 'Core / Abdômen' },
+      { focus: 'Equilibrado Pernas Completo', regions: ['Pernas'] },
+      { focus: 'Equilibrado Pull (Costas, Trapézio & Bíceps)', regions: ['Costas', 'Braços'] },
+      { focus: 'Ênfase Ombros 2 (Lateral & Deltoide Posterior)', regions: ['Ombros'], emphasisPrimary: 'Ombros', finisher: 'Core / Abdômen' },
+      { focus: 'Equilibrado Peito, Braços & Pernas 2', regions: ['Peito', 'Braços', 'Pernas'] }
+    ],
+    'Braços': [
+      { focus: 'Ênfase Braços 1 (Bíceps, Tríceps & Antebraços Base)', regions: ['Braços'], emphasisPrimary: 'Braços', finisher: 'Core / Abdômen' },
+      { focus: 'Equilibrado Pernas Completo', regions: ['Pernas'] },
+      { focus: 'Equilibrado Tronco (Peito, Costas & Ombros)', regions: ['Peito', 'Costas', 'Ombros'] },
+      { focus: 'Ênfase Braços 2 (Scott, Francês & Polias)', regions: ['Braços'], emphasisPrimary: 'Braços', finisher: 'Core / Abdômen' },
+      { focus: 'Equilibrado Full Upper + Pernas 2', regions: ['Pernas', 'Peito', 'Costas', 'Ombros'] }
+    ],
+    'Core / Abdômen': [
+      { focus: 'Ênfase Core 1 (Supra, Oblíquos & Prancha)', regions: ['Core / Abdômen'], emphasisPrimary: 'Core / Abdômen', finisher: 'Costas' },
+      { focus: 'Equilibrado Push (Peito, Ombros & Tríceps)', regions: ['Peito', 'Ombros', 'Braços'] },
+      { focus: 'Equilibrado Pull (Costas, Trapézio & Bíceps)', regions: ['Costas', 'Braços'] },
+      { focus: 'Ênfase Core 2 (Infra, Rotação & Estabilidade)', regions: ['Core / Abdômen'], emphasisPrimary: 'Core / Abdômen', finisher: 'Cardio' },
+      { focus: 'Equilibrado Pernas Completo & Braços', regions: ['Pernas', 'Braços'] }
+    ]
+  };
+
+  const _origBuildRecDays = window.buildRecoveryAwareDayTemplates;
+  window.buildRecoveryAwareDayTemplates = function(numDays, focus, includeCardio) {
+    const n = Math.max(1, Math.min(7, Number(numDays) || 5));
+    const targetRegion = (focus === 'Abdômen') ? 'Core / Abdômen' : focus;
+    if (targetRegion && targetRegion !== 'Equilibrado' && EMPHASIS_5D_BLUEPRINTS[targetRegion]) {
+      const bp = EMPHASIS_5D_BLUEPRINTS[targetRegion];
+      let out = [];
+      if (n === 1) out = [bp[0]];
+      else if (n === 2) out = [bp[0], bp[1]];
+      else if (n === 3) out = [bp[0], bp[1], bp[3]]; // Max 2 emphasis days (Day 1 & Day 3)
+      else if (n === 4) out = [bp[0], bp[1], bp[3], bp[2]]; // Max 2 emphasis days (Day 1 & Day 3 -> >=48-72h gap)
+      else if (n === 5) out = bp.slice(); // Exact 5-day Matriz: Day 1 & Day 4 (72h gap!), Days 2/3/5 balanced!
+      else {
+        // 6-7 days: still max 2 emphasis days (Day 1 & Day 4), remaining days balanced across all other groups
+        out = bp.slice();
+        while (out.length < n) {
+          const extra = bp[1 + ((out.length - 5) % 3)];
+          out.push({ ...extra, focus: extra.focus + ' (Extra)' });
+        }
+      }
+      return out.map(d => ({ ...d, regions: d.regions.slice(), addCardio: Boolean(includeCardio) }));
+    }
+    return typeof _origBuildRecDays === 'function' ? _origBuildRecDays(numDays, focus, includeCardio) : [];
+  };
+
+  // Helper: pick exercises strictly avoiding previous phases' exercises on the same day!
+  function pickPhaseEvolvedExercises(pool, region, count, userLevel, phaseName, dayUsed, avoidStrictSet, avoidSoftSet) {
+    if (count <= 0) return [];
+    const regPool = pool.filter(e => getExerciseClassification(e).r === region && !dayUsed.has(e.id));
+    if (!regPool.length) return [];
+
+    // Phase difficulty affinity from Guia (Resistência: Iniciante->Interm; Força: Interm->Avançado Base; Hipertrofia: Interm+Avançado)
+    const phaseDiffBonus = (diff, role) => {
+      if (phaseName === 'Resistência') return (diff === 'Iniciante' ? 20 : diff === 'Intermediário' ? 12 : 4);
+      if (phaseName === 'Força') return (role === 'Base / Principal' ? 26 : 6) + (diff === 'Avançado' ? 14 : diff === 'Intermediário' ? 16 : 6);
+      return (diff === 'Avançado' ? 16 : diff === 'Intermediário' ? 16 : 8) + (role === 'Isolador / Acessório' ? 10 : 8);
+    };
+
+    const userLevelMatch = (diff) => {
+      if (userLevel === 'Iniciante') return diff === 'Iniciante' ? 28 : (diff === 'Intermediário' ? 10 : -15);
+      if (userLevel === 'Intermediário') return diff === 'Intermediário' ? 24 : (diff === 'Iniciante' ? 16 : 8);
+      return diff === 'Avançado' ? 24 : (diff === 'Intermediário' ? 18 : 6);
+    };
+
+    const scored = regPool.map(ex => {
+      const c = getExerciseClassification(ex);
+      let sc = userLevelMatch(c.d) + phaseDiffBonus(c.d, c.p);
+      if (Array.isArray(c.f) && c.f.includes(phaseName)) sc += 15;
+      // Huge penalty for repeating exercises from the previous phase on the same day!
+      if (avoidStrictSet && avoidStrictSet.has(ex.id)) sc -= 120;
+      if (avoidSoftSet && avoidSoftSet.has(ex.id)) sc -= 35;
+      sc += Math.random() * 14;
+      return { ex, c, sc };
+    }).sort((a, b) => b.sc - a.sc);
+
+    const chosen = [];
+    for (const item of scored) {
+      if (chosen.length >= count) break;
+      chosen.push(item.ex);
+      dayUsed.add(item.ex.id);
+    }
+    return chosen;
+  }
+
+  // Upgrade buildThreePhaseProgram to enforce 80-86% emphasis majority + 0% identical phase sequences!
+  window.buildThreePhaseProgram = function(selectedDays, goal, place, opts) {
+    const o = opts || {};
+    const days = (selectedDays && selectedDays.length) ? selectedDays : ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira'];
+    const userLevel = o.level || (APP_STATE.user && APP_STATE.user.level) || 'Intermediário';
+    const focus = o.focus || 'Equilibrado';
+    const mins = Number(o.minutes) || 50;
+    const includeCardio = o.includeCardio !== false;
+
+    const allEx = (APP_STATE && Array.isArray(APP_STATE.exercises)) ? APP_STATE.exercises : [];
+    const pStr = String(place || '');
+    const isHomeGym = pStr.includes('Home Gym') || pStr.includes('Estação');
+    const excludedHomeGymKw = ['smith', 'kettlebell', 'barra fixa', 'pull up', 'chin up', 'paralela', 'leg press', 'hack', 'mesa flexora', 'landmine', 'alavanca', 'hand grip', 'rolinho'];
+    const pool = isHomeGym
+      ? allEx.filter(e => {
+          const nm = String(e.name || '').toLowerCase();
+          const eq = String(e.equipment || '').toLowerCase();
+          return !excludedHomeGymKw.some(k => nm.includes(k) || eq.includes(k));
+        })
+      : allEx;
+
+    const prevSigSet = new Set(Array.isArray(APP_STATE.lastAiGeneratedSignatures) ? APP_STATE.lastAiGeneratedSignatures : []);
+    const currentSignatureIds = new Set();
+
+    const baseCount = mins <= 35 ? 5 : mins <= 55 ? 6 : 7;
+    const levelDelta = userLevel === 'Iniciante' ? -1 : (userLevel === 'Avançado' ? 1 : 0);
+    const targetExPerDay = Math.max(5, Math.min(7, baseCount + levelDelta));
+
+    let dayTemplates = buildRecoveryAwareDayTemplates(days.length, focus, includeCardio);
+    if (typeof rotateDayTemplatesForRecentRecovery === 'function') {
+      dayTemplates = rotateDayTemplatesForRecentRecovery(days, dayTemplates);
+    }
+
+    const phasesMeta = [
+      { name: 'Resistência', weeks: 4, repsMin: 15, repsMax: 20, sets: 3, rest: 45, rir: 2, level: userLevel, kcal: 420, desc: 'Base técnica, séries mais longas (15–20 reps) e resistência muscular localizada.' },
+      { name: 'Força', weeks: 4, repsMin: 4, repsMax: 6, sets: userLevel === 'Iniciante' ? 3 : 4, rest: 120, rir: 2, level: userLevel, kcal: 465, desc: 'Compostos Base/Principal com cargas mais altas (4–6 reps) e nova sequência inédita.' },
+      { name: 'Hipertrofia', weeks: 4, repsMin: 8, repsMax: 12, sets: userLevel === 'Iniciante' ? 3 : 4, rest: 75, rir: 1, level: userLevel, kcal: 510, desc: 'Volume progressivo com variações inéditas, unilaterais e isoladores de pico.' }
+    ];
+
+    // Track exercises used per day index across previous phases so Phase 2 != Phase 1 and Phase 3 != Phase 2!
+    const prevPhaseDaySets = days.map(() => new Set());
+    const allPrevPhasesDaySets = days.map(() => new Set());
+
+    const phases = phasesMeta.map((pm, pIdx) => {
+      const phaseUsedGlobal = new Set();
+      const thisPhaseDaySets = days.map(() => new Set());
+
+      const baseWeekDays = days.map((dayName, dIdx) => {
+        const tpl = dayTemplates[dIdx % dayTemplates.length];
+        const dayUsed = new Set();
+        const exList = [];
+        const strictAvoid = prevPhaseDaySets[dIdx]; // Strictly avoid exercises from the immediately preceding phase on this day!
+        const softAvoid = new Set([...prevSigSet, ...allPrevPhasesDaySets[dIdx], ...phaseUsedGlobal]);
+
+        const strengthTarget = tpl.addCardio ? Math.max(4, targetExPerDay - 1) : targetExPerDay;
+
+        if (tpl.emphasisPrimary) {
+          // Guide rule: 80-86% of exercises on emphasis day MUST be from the emphasized muscle group!
+          const finisherSlots = tpl.finisher && tpl.finisher !== 'Cardio' ? 1 : 0;
+          const emphSlots = Math.max(4, strengthTarget - finisherSlots);
+          const pickedEmph = pickPhaseEvolvedExercises(pool, tpl.emphasisPrimary, emphSlots, userLevel, pm.name, dayUsed, strictAvoid, softAvoid);
+          pickedEmph.forEach(ex => {
+            phaseUsedGlobal.add(ex.id);
+            thisPhaseDaySets[dIdx].add(ex.id);
+            currentSignatureIds.add(ex.id);
+            const cls = getExerciseClassification(ex);
+            const isTimed = cls.r === 'Core / Abdômen' && String(ex.name).toLowerCase().includes('prancha');
+            exList.push({
+              exerciseId: ex.id, position: exList.length + 1,
+              technique: (pm.name === 'Hipertrofia' && userLevel === 'Avançado' && cls.p === 'Isolador / Acessório' && exList.length === emphSlots - 1) ? 'Dropset' : 'Convencional',
+              setsTarget: pm.sets, repsMin: isTimed ? 45 : pm.repsMin, repsMax: isTimed ? 60 : pm.repsMax,
+              restSeconds: pm.rest, targetRir: pm.rir, measureMode: isTimed ? 'time' : 'reps',
+              targetMinutes: 0, targetSeconds: isTimed ? 45 : 0,
+              notes: `Ênfase ${tpl.emphasisPrimary} · ${cls.d} · Fase ${pm.name}`
+            });
+          });
+          if (finisherSlots > 0) {
+            const pickedFin = pickPhaseEvolvedExercises(pool, tpl.finisher, 1, userLevel, pm.name, dayUsed, strictAvoid, softAvoid);
+            pickedFin.forEach(ex => {
+              thisPhaseDaySets[dIdx].add(ex.id);
+              currentSignatureIds.add(ex.id);
+              const isTimed = String(ex.name).toLowerCase().includes('prancha');
+              exList.push({
+                exerciseId: ex.id, position: exList.length + 1, technique: 'Convencional',
+                setsTarget: 3, repsMin: isTimed ? 45 : 15, repsMax: isTimed ? 60 : 20,
+                restSeconds: 45, targetRir: 2, measureMode: isTimed ? 'time' : 'reps',
+                targetMinutes: 0, targetSeconds: isTimed ? 45 : 0, notes: 'Complementar'
+              });
+            });
+          }
+        } else {
+          // Balanced day covering all listed regions evenly
+          const uniqueRegs = Array.from(new Set(tpl.regions));
+          uniqueRegs.forEach((reg, rIdx) => {
+            const need = Math.max(1, Math.floor(strengthTarget / uniqueRegs.length) + (rIdx < strengthTarget % uniqueRegs.length ? 1 : 0));
+            const picked = pickPhaseEvolvedExercises(pool, reg, need, userLevel, pm.name, dayUsed, strictAvoid, softAvoid);
+            picked.forEach(ex => {
+              phaseUsedGlobal.add(ex.id);
+              thisPhaseDaySets[dIdx].add(ex.id);
+              currentSignatureIds.add(ex.id);
+              const cls = getExerciseClassification(ex);
+              const isTimed = cls.r === 'Core / Abdômen' && String(ex.name).toLowerCase().includes('prancha');
+              exList.push({
+                exerciseId: ex.id, position: exList.length + 1, technique: 'Convencional',
+                setsTarget: pm.sets, repsMin: isTimed ? 45 : pm.repsMin, repsMax: isTimed ? 60 : pm.repsMax,
+                restSeconds: pm.rest, targetRir: pm.rir, measureMode: isTimed ? 'time' : 'reps',
+                targetMinutes: 0, targetSeconds: isTimed ? 45 : 0, notes: `${cls.d} · Fase ${pm.name}`
+              });
+            });
+          });
+        }
+
+        if (tpl.addCardio) {
+          let cardioPicked = pickPhaseEvolvedExercises(pool, 'Cardio', 1, userLevel, pm.name, dayUsed, strictAvoid, prevSigSet);
+          if (!cardioPicked.length) {
+            const allC = allEx.filter(e => getExerciseClassification(e).r === 'Cardio');
+            if (allC.length) cardioPicked = [allC[(pIdx + dIdx) % allC.length]];
+          }
+          if (cardioPicked.length) {
+            const cex = cardioPicked[0];
+            currentSignatureIds.add(cex.id);
+            exList.push({
+              exerciseId: cex.id, position: exList.length + 1, technique: 'Convencional',
+              setsTarget: 1, repsMin: 15, repsMax: 20, restSeconds: 60, targetRir: 2,
+              measureMode: 'cardio', targetMinutes: 20, targetSeconds: 0, durationMinutes: 20,
+              notes: 'Cardio complementar (20 min)'
+            });
+          }
+        }
+
+        const dStats = typeof calculateDayWorkoutStats === 'function' ? calculateDayWorkoutStats(exList) : { minutes: mins, kcal: pm.kcal };
+        return { dayName, focus: tpl.focus, level: userLevel, durationMinutes: dStats.minutes, estKcal: dStats.kcal, exercises: exList };
+      });
+
+      // Update phase memory for next phase anti-repetition
+      days.forEach((_, dIdx) => {
+        prevPhaseDaySets[dIdx] = new Set(thisPhaseDaySets[dIdx]);
+        thisPhaseDaySets[dIdx].forEach(id => allPrevPhasesDaySets[dIdx].add(id));
+      });
+
+      const weeks = [];
+      for (let w = 1; w <= pm.weeks; w++) {
+        weeks.push({ weekNumber: w, days: baseWeekDays.map(d => ({ ...d, exercises: d.exercises.map(e => ({ ...e })) })) });
+      }
+      return {
+        phaseNumber: 'Fase ' + (pIdx + 1),
+        name: pm.name,
+        durationLabel: pm.weeks + ' semanas · ' + pm.level,
+        desc: pm.desc,
+        description: pm.desc,
+        level: pm.level,
+        weeks
+      };
+    });
+
+    APP_STATE.lastAiGeneratedSignatures = Array.from(currentSignatureIds);
+    return phases;
+  };
+
+  // ============================================================================
+  // 2. UNIVERSAL WORKOUT SHEET READER (EXCEL .xlsx/.csv, PDF, IMAGE OCR, PASTE)
+  // ============================================================================
+  function loadExternalScriptOnce(url, globalCheck) {
+    return new Promise((resolve, reject) => {
+      if (globalCheck()) return resolve();
+      const sc = document.createElement('script');
+      sc.src = url;
+      sc.onload = () => resolve();
+      sc.onerror = () => reject(new Error('Falha ao carregar biblioteca: ' + url));
+      document.head.appendChild(sc);
+    });
+  }
+
+  function normTxt(s) {
+    return typeof normalizeSearchText === 'function'
+      ? normalizeSearchText(s)
+      : String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  window.matchExerciseNameFromCatalog = function(rawName) {
+    const q = normTxt(rawName).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!q || q.length < 3) return null;
+    const all = (APP_STATE && Array.isArray(APP_STATE.exercises)) ? APP_STATE.exercises : [];
+    // 1. Exact normalized match
+    let exact = all.find(e => normTxt(e.name).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim() === q);
+    if (exact) return exact;
+    // 2. Contains match
+    let contains = all.find(e => normTxt(e.name).includes(q) || q.includes(normTxt(e.name)));
+    if (contains) return contains;
+    // 3. Best token overlap score (>= 50% of query tokens)
+    const qTokens = q.split(' ').filter(t => t.length >= 3);
+    if (!qTokens.length) return null;
+    let best = null, bestScore = 0;
+    for (const ex of all) {
+      const eNorm = normTxt(ex.name);
+      let hits = 0;
+      qTokens.forEach(t => { if (eNorm.includes(t)) hits++; });
+      const score = hits / qTokens.length;
+      if (score > bestScore && hits >= Math.min(2, qTokens.length)) {
+        bestScore = score;
+        best = ex;
+      }
+    }
+    return bestScore >= 0.5 ? best : null;
+  };
+
+  window.parseImportedWorkoutLines = function(lines) {
+    const dayMap = {
+      'segunda': 'Segunda-feira', 'terca': 'Terça-feira', 'quarta': 'Quarta-feira',
+      'quinta': 'Quinta-feira', 'sexta': 'Sexta-feira', 'sabado': 'Sábado', 'domingo': 'Domingo'
+    };
+    const days = [];
+    let currentDay = null;
+
+    const ensureDay = (dayName, focus) => {
+      let existing = days.find(d => d.dayName === dayName);
+      if (!existing) {
+        existing = { dayName, focus: focus || 'Treino Importado', exercises: [] };
+        days.push(existing);
+      }
+      currentDay = existing;
+    };
+
+    const defaultDayNames = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+    let autoDayIdx = 0;
+
+    (lines || []).forEach(rawLine => {
+      const line = String(rawLine || '').trim();
+      if (!line || line.length < 3) return;
+      const low = normTxt(line);
+
+      // Detect Day / Treino header lines
+      let foundDayName = null;
+      for (const [k, full] of Object.entries(dayMap)) {
+        if (new RegExp('^' + k + '(\b|-feira|\s*[-:|—])').test(low)) {
+          foundDayName = full;
+          break;
+        }
+      }
+      if (!foundDayName && /^(treino\s+[a-f0-9]|dia\s+[1-7]|ficha\s+[a-f0-9])/i.test(low)) {
+        foundDayName = defaultDayNames[autoDayIdx % defaultDayNames.length];
+        autoDayIdx++;
+      }
+      if (foundDayName && line.length < 95 && !/\d\s*[x×]\s*\d/.test(low)) {
+        const focusPart = line.replace(/^(segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)(-feira)?\s*[-:|—]?\s*/i, '').trim();
+        ensureDay(foundDayName, focusPart || 'Treino Importado');
+        return;
+      }
+
+      // Extract sets x reps or minutes/seconds from line
+      let setsTarget = 3, repsMin = 10, repsMax = 12, measureMode = 'reps', targetMinutes = 0, targetSeconds = 0, durationMinutes = 0;
+      const sxr = line.match(/(\d+)\s*[x×]\s*(\d+)(?:\s*[-–a]\s*(\d+))?\s*(seg|s|min|m|reps?)?/i);
+      if (sxr) {
+        setsTarget = Math.max(1, Math.min(10, Number(sxr[1]) || 3));
+        repsMin = Math.max(1, Number(sxr[2]) || 10);
+        repsMax = sxr[3] ? Math.max(repsMin, Number(sxr[3])) : repsMin;
+        const unit = (sxr[4] || '').toLowerCase();
+        if (unit.startsWith('seg') || unit === 's') {
+          measureMode = 'time';
+          targetSeconds = repsMin;
+        } else if (unit.startsWith('min') || unit === 'm') {
+          measureMode = 'cardio';
+          targetMinutes = repsMin;
+          durationMinutes = repsMin;
+        }
+      } else {
+        const minM = line.match(/(\d+)\s*(?:min|minutos)/i);
+        if (minM) {
+          setsTarget = 1;
+          repsMin = Number(minM[1]) || 20;
+          repsMax = repsMin;
+          measureMode = 'cardio';
+          targetMinutes = repsMin;
+          durationMinutes = repsMin;
+        }
+      }
+
+      // Clean exercise candidate name
+      const cleanName = line
+        .replace(/^\d+[.)\-]\s*/, '')
+        .replace(/(\d+)\s*[x×]\s*(\d+)(?:\s*[-–a]\s*(\d+))?\s*(seg|s|min|m|reps?)?/gi, '')
+        .replace(/\b\d+\s*(min|minutos|seg|segundos|kg|s)\b/gi, '')
+        .replace(/[|•·]+/g, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+
+      if (cleanName.length < 3) return;
+      const matched = matchExerciseNameFromCatalog(cleanName);
+      if (!matched && !sxr && cleanName.length > 55) return; // Skip prose/header noise
+
+      if (!currentDay) ensureDay(defaultDayNames[0], 'Treino Importado');
+
+      let exId = matched ? matched.id : null;
+      let displayName = matched ? matched.name : cleanName;
+      if (!exId) {
+        const customId = 'ex_imp_' + normTxt(cleanName).replace(/[^a-z0-9]+/g, '_').slice(0, 28);
+        if (typeof registerHeroExercises === 'function') {
+          registerHeroExercises([{ id: customId, name: cleanName, primaryMuscle: 'Geral', equipment: 'Home Gym' }]);
+        }
+        exId = customId;
+      }
+
+      currentDay.exercises.push({
+        exerciseId: exId,
+        displayName,
+        matchedFromCatalog: Boolean(matched),
+        position: currentDay.exercises.length + 1,
+        technique: 'Convencional',
+        setsTarget,
+        repsMin,
+        repsMax,
+        restSeconds: 60,
+        targetRir: 2,
+        measureMode,
+        targetMinutes,
+        targetSeconds,
+        durationMinutes,
+        notes: 'Importado de ficha'
+      });
+    });
+
+    return days.filter(d => d.exercises.length > 0);
+  };
+
+  window.__IMPORTED_SHEET_DAYS = [];
+
+  window.openImportWorkoutSheetModal = function() {
+    window.__IMPORTED_SHEET_DAYS = [];
+    openModal(`
+      <div class="space-y-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase text-emerald-400">Leitor Inteligente de Ficha</span>
+            <h3 class="text-lg font-extrabold text-white">Importar Ficha (Excel, PDF, Imagem ou Texto)</h3>
+          </div>
+          <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+
+        <p class="text-xs text-gray-400">Envie uma planilha <strong>.xlsx / .csv</strong>, um <strong>PDF</strong> ou um <strong>print/foto</strong> da sua ficha — o app lê os exercícios, associa os GIFs da biblioteca e monta seu Plano Personalizado.</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label class="cursor-pointer p-3.5 rounded-2xl bg-bgSecondary hover:bg-surfaceElevated border border-dashed border-accent/50 flex flex-col items-center justify-center text-center gap-1.5 transition">
+            <i data-lucide="file-spreadsheet" class="w-6 h-6 text-accent"></i>
+            <span class="text-xs font-extrabold text-white">Selecionar Arquivo</span>
+            <span class="text-[10px] text-gray-400">Excel (.xlsx), CSV, PDF ou Imagem</span>
+            <input id="sheet-import-file" type="file" accept=".xlsx,.xls,.csv,.pdf,image/*" class="hidden" onchange="handleWorkoutSheetUpload(this)" />
+          </label>
+          <div class="space-y-1.5">
+            <label class="text-[11px] font-bold text-gray-300 block">Ou cole o texto da ficha:</label>
+            <textarea id="sheet-import-paste" rows="3" placeholder="Ex:&#10;Segunda - Pernas&#10;Agachamento Livre 4x10&#10;Cadeira Extensora 3x15" class="w-full p-2 rounded-xl bg-bgSecondary border border-borderSubtle text-xs text-white focus:outline-none focus:border-accent"></textarea>
+            <button type="button" onclick="parsePastedWorkoutSheet()" class="w-full py-1.5 rounded-lg bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-[11px] font-bold text-accent">Ler Texto Colado</button>
+          </div>
+        </div>
+
+        <div id="sheet-import-status" class="hidden text-xs font-bold text-accent text-center py-2"></div>
+        <div id="sheet-import-preview" class="hidden space-y-3 max-h-60 overflow-y-auto pr-1"></div>
+
+        <div id="sheet-import-actions" class="hidden flex flex-wrap justify-end gap-2 pt-2 border-t border-borderSubtle">
+          <button type="button" onclick="applyImportedSheet(false)" class="px-3.5 py-2.5 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-white">Salvar em Meus Treinos</button>
+          <button type="button" onclick="applyImportedSheet(true)" class="px-4 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-xs font-extrabold text-white shadow">Aplicar como Plano Personalizado</button>
+        </div>
+      </div>
+    `);
+  };
+
+  function renderImportedSheetPreview(days) {
+    window.__IMPORTED_SHEET_DAYS = days;
+    const prevEl = document.getElementById('sheet-import-preview');
+    const actEl = document.getElementById('sheet-import-actions');
+    const stEl = document.getElementById('sheet-import-status');
+    if (stEl) stEl.classList.add('hidden');
+    if (!days.length) {
+      if (prevEl) {
+        prevEl.classList.remove('hidden');
+        prevEl.innerHTML = '<p class="text-xs text-amber-400 text-center p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">Nenhum exercício identificado. Tente um print mais nítido, planilha ou cole o texto ao lado.</p>';
+      }
+      if (actEl) actEl.classList.add('hidden');
+      return;
+    }
+    const totalEx = days.reduce((a, d) => a + d.exercises.length, 0);
+    if (prevEl) {
+      prevEl.classList.remove('hidden');
+      prevEl.innerHTML =
+        '<p class="text-xs font-bold text-emerald-400">✓ ' + days.length + ' dia(s) e ' + totalEx + ' exercício(s) reconhecidos:</p>' +
+        days.map(d => `
+          <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle space-y-1.5">
+            <p class="text-xs font-extrabold text-accent">${escapeHtml(d.dayName)} — <span class="text-white">${escapeHtml(d.focus)}</span></p>
+            ${d.exercises.map(ex => `
+              <div class="flex items-center justify-between text-[11px] text-gray-300">
+                <span class="truncate">${ex.matchedFromCatalog ? '✅' : '🆕'} ${escapeHtml(ex.displayName)}</span>
+                <span class="font-mono text-gray-400 shrink-0 ml-2">${ex.durationMinutes ? ex.durationMinutes + ' min' : ex.setsTarget + '×' + ex.repsMin + (ex.measureMode === 'time' ? 's' : '')}</span>
+              </div>
+            `).join('')}
+          </div>
+        `).join('');
+    }
+    if (actEl) actEl.classList.remove('hidden');
+  }
+
+  window.parsePastedWorkoutSheet = function() {
+    const raw = (document.getElementById('sheet-import-paste') || {}).value || '';
+    const days = parseImportedWorkoutLines(raw.split(/\r?\n/));
+    renderImportedSheetPreview(days);
+  };
+
+  window.handleWorkoutSheetUpload = async function(inputEl) {
+    const file = inputEl && inputEl.files && inputEl.files[0];
+    if (!file) return;
+    const stEl = document.getElementById('sheet-import-status');
+    const setStatus = (msg) => { if (stEl) { stEl.textContent = msg; stEl.classList.remove('hidden'); } };
+    const nameLow = file.name.toLowerCase();
+
+    try {
+      // 1. CSV
+      if (nameLow.endsWith('.csv') || nameLow.endsWith('.txt')) {
+        setStatus('Lendo planilha CSV...');
+        const txt = await file.text();
+        const lines = txt.split(/\r?\n/).map(r => r.replace(/[;,]+/g, ' '));
+        renderImportedSheetPreview(parseImportedWorkoutLines(lines));
+        return;
+      }
+
+      // 2. Excel (.xlsx / .xls) via SheetJS
+      if (nameLow.endsWith('.xlsx') || nameLow.endsWith('.xls')) {
+        setStatus('Lendo planilha Excel (.xlsx)...');
+        await loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', () => typeof window.XLSX !== 'undefined');
+        const buf = await file.arrayBuffer();
+        const wb = window.XLSX.read(buf, { type: 'array' });
+        const sheetName = wb.SheetNames.find(n => normTxt(n).includes('ficha') || normTxt(n).includes('treino') || normTxt(n).includes('enfase')) || wb.SheetNames[0];
+        const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+        const lines = rows.map(r => r.filter(c => String(c).trim() !== '').join(' ')).filter(Boolean);
+        renderImportedSheetPreview(parseImportedWorkoutLines(lines));
+        return;
+      }
+
+      // 3. PDF via PDF.js
+      if (nameLow.endsWith('.pdf')) {
+        setStatus('Extraindo texto do PDF...');
+        await loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', () => typeof window.pdfjsLib !== 'undefined');
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+        const buf = await file.arrayBuffer();
+        const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+        const lines = [];
+        for (let p = 1; p <= Math.min(pdf.numPages, 6); p++) {
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          const pageText = content.items.map(it => it.str).join(' ');
+          lines.push(...pageText.split(/(?=Segunda|Terça|Quarta|Quinta|Sexta|Sábado|Domingo|Treino\s+[A-F])/i));
+        }
+        renderImportedSheetPreview(parseImportedWorkoutLines(lines));
+        return;
+      }
+
+      // 4. Image / Print via Tesseract.js OCR
+      if (file.type.startsWith('image/')) {
+        setStatus('Lendo imagem da ficha com OCR (pode levar alguns segundos)...');
+        await loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js', () => typeof window.Tesseract !== 'undefined');
+        const res = await window.Tesseract.recognize(file, 'por');
+        const text = (res && res.data && res.data.text) ? res.data.text : '';
+        renderImportedSheetPreview(parseImportedWorkoutLines(text.split(/\r?\n/)));
+        return;
+      }
+
+      throw new Error('Formato não suportado. Use .xlsx, .csv, .pdf ou imagem.');
+    } catch (err) {
+      setStatus('');
+      showToast('Erro ao ler ficha: ' + (err && err.message ? err.message : 'verifique sua conexão ou cole o texto'), 'error');
+    }
+  };
+
+  window.applyImportedSheet = function(asPersonalizedProgram) {
+    const days = window.__IMPORTED_SHEET_DAYS || [];
+    if (!days.length) return;
+
+    if (!asPersonalizedProgram) {
+      if (typeof checkMyPlansLimit === 'function' && !checkMyPlansLimit('salvar a ficha importada em Meus Treinos')) return;
+      const first = days[0];
+      APP_STATE.workoutPlans.unshift({
+        id: 'plan_imp_' + Date.now(),
+        name: 'Ficha Importada — ' + first.focus,
+        focus: days.map(d => d.dayName.slice(0, 3)).join(' · '),
+        splitType: 'Importada',
+        modality: 'Musculação',
+        estMinutes: typeof calculateDayWorkoutStats === 'function' ? calculateDayWorkoutStats(first.exercises).minutes : 45,
+        exercises: JSON.parse(JSON.stringify(first.exercises))
+      });
+      UI_STATE.workoutSubTab = 'my_plans';
+      markDirty(); closeModal(); renderApp();
+      showToast('Ficha importada salva em Meus Treinos!', 'success');
+      return;
+    }
+
+    // Apply as active 12-week Personalized Program (archiving previous AI plan into Meus Treinos if room)
+    if (APP_STATE.periodizedProgram && APP_STATE.periodizedProgram.isUserGenerated) {
+      if (typeof checkMyPlansLimit === 'function' && !checkMyPlansLimit('arquivar o plano atual e importar esta ficha')) return;
+      const oldProg = JSON.parse(JSON.stringify(APP_STATE.periodizedProgram));
+      const fd = oldProg.phases && oldProg.phases[0] && oldProg.phases[0].weeks[0] && oldProg.phases[0].weeks[0].days[0];
+      APP_STATE.workoutPlans.unshift({
+        id: 'plan_arch_' + Date.now(),
+        name: oldProg.title || 'Plano Personalizado Anterior',
+        focus: oldProg.subtitle || 'Plano 12 Semanas Arquivado',
+        splitType: 'Personalizado Antigo',
+        modality: 'Musculação',
+        estMinutes: fd ? (fd.durationMinutes || 50) : 50,
+        exercises: fd ? JSON.parse(JSON.stringify(fd.exercises)) : [],
+        archivedProgram: oldProg
+      });
+    }
+
+    const baseDays = days.map(d => {
+      const st = typeof calculateDayWorkoutStats === 'function' ? calculateDayWorkoutStats(d.exercises) : { minutes: 45, kcal: 350 };
+      return { dayName: d.dayName, focus: d.focus, level: 'Importado', durationMinutes: st.minutes, estKcal: st.kcal, exercises: d.exercises };
+    });
+
+    const mkPhase = (num, name, desc) => ({
+      phaseNumber: 'Fase ' + num,
+      name,
+      durationLabel: '4 semanas · Ficha Importada',
+      desc,
+      description: desc,
+      level: 'Importado',
+      weeks: [1, 2, 3, 4].map(w => ({ weekNumber: w, days: JSON.parse(JSON.stringify(baseDays)) }))
+    });
+
+    APP_STATE.periodizedProgram = {
+      title: 'Plano Personalizado (Ficha Importada)',
+      subtitle: days.length + 'x/sem · Importado de arquivo',
+      selectedDays: days.map(d => d.dayName),
+      activePhaseIndex: 0,
+      expandedWeek: 1,
+      completedDays: [],
+      isUserGenerated: true,
+      generatedAt: new Date().toISOString(),
+      phases: [
+        mkPhase(1, 'Resistência', 'Ficha importada — fase inicial de adaptação e resistência.'),
+        mkPhase(2, 'Força', 'Ficha importada — progressão de carga na fase de força.'),
+        mkPhase(3, 'Hipertrofia', 'Ficha importada — foco em volume e hipertrofia.')
+      ]
+    };
+
+    UI_STATE.workoutSubTab = 'program';
+    UI_STATE.selectedProgramDay = null;
+    markDirty(); closeModal(); renderApp();
+    showToast('Ficha importada aplicada como seu Plano Personalizado!', 'success');
   };
 })();
 </script>
