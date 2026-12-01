@@ -12486,5 +12486,226 @@ window.HERO_HOME_GYM_MAP = {"abdução de quadril sentada com elástico":"Elást
   }
 })();
 </script>
+<script>
+// === HERO GYM v43: Sub-group Targeted Picker & Exact Dynamic Title Parity ===
+(function() {
+  function getCleanSubGroupLabel(ex) {
+    if (!ex) return '';
+    const c = typeof getExerciseClassification === 'function' ? getExerciseClassification(ex) : {};
+    const raw = String(c.g || ex.photoCategory || ex.primaryMuscle || '').trim();
+    if (!raw) return c.r || '';
+    if (raw === 'Quadríceps / Pernas' || raw === 'Pernas') return 'Quadríceps';
+    if (raw === 'Peitoral') return 'Peito';
+    if (raw === 'Dorsais') return 'Costas';
+    if (raw === 'Core / Abdômen') return 'Abdômen';
+    return raw;
+  }
+
+  // Exact sub-group blueprints for emphasis days so Pernas 1 != Pernas 2 and no 3x Panturrilhas happen!
+  const SUBGROUP_DAY_PLANS = {
+    'Pernas': [
+      { prefix: 'Ênfase Pernas 1', subGroups: ['Quadríceps', 'Quadríceps', 'Adutores', 'Panturrilhas'], maxPerSub: 2 },
+      { prefix: 'Ênfase Pernas 2', subGroups: ['Isquiotibiais', 'Isquiotibiais', 'Abdutores', 'Abdutores'], maxPerSub: 2 }
+    ],
+    'Peito': [
+      { prefix: 'Ênfase Peito 1', subGroups: ['Peito'], maxPerSub: 6 },
+      { prefix: 'Ênfase Peito 2', subGroups: ['Peito'], maxPerSub: 6 }
+    ],
+    'Costas': [
+      { prefix: 'Ênfase Costas 1', subGroups: ['Costas', 'Costas', 'Costas', 'Trapézio'], maxPerSub: 3 },
+      { prefix: 'Ênfase Costas 2', subGroups: ['Costas', 'Costas', 'Costas', 'Lombares'], maxPerSub: 3 }
+    ],
+    'Ombros': [
+      { prefix: 'Ênfase Ombros 1', subGroups: ['Ombros'], maxPerSub: 6 },
+      { prefix: 'Ênfase Ombros 2', subGroups: ['Ombros'], maxPerSub: 6 }
+    ],
+    'Braços': [
+      { prefix: 'Ênfase Braços 1', subGroups: ['Bíceps', 'Bíceps', 'Tríceps', 'Tríceps', 'Antebraços'], maxPerSub: 2 },
+      { prefix: 'Ênfase Braços 2', subGroups: ['Tríceps', 'Tríceps', 'Bíceps', 'Bíceps', 'Antebraços'], maxPerSub: 2 }
+    ],
+    'Core / Abdômen': [
+      { prefix: 'Ênfase Abdômen 1', subGroups: ['Abdômen'], maxPerSub: 6 },
+      { prefix: 'Ênfase Abdômen 2', subGroups: ['Abdômen'], maxPerSub: 6 }
+    ]
+  };
+
+  window.buildExactDayFocusTitle = function(prefix, exList, allExercises) {
+    const mapById = new Map((allExercises || []).map(e => [e.id, e]));
+    const counts = new Map();
+    let hasCardio = false;
+    (exList || []).forEach(item => {
+      const ex = mapById.get(item.exerciseId);
+      if (!ex) return;
+      const cls = typeof getExerciseClassification === 'function' ? getExerciseClassification(ex) : {};
+      if (cls.r === 'Cardio' || item.measureMode === 'cardio') {
+        hasCardio = true;
+        return;
+      }
+      const lbl = getCleanSubGroupLabel(ex);
+      if (lbl) counts.set(lbl, (counts.get(lbl) || 0) + 1);
+    });
+    const orderedMuscles = Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([m]) => m);
+    if (hasCardio && !orderedMuscles.includes('Cardio')) orderedMuscles.push('Cardio');
+    if (!orderedMuscles.length) return prefix || 'Treino Personalizado';
+
+    const joinPt = (arr) => {
+      if (arr.length === 1) return arr[0];
+      return arr.slice(0, -1).join(', ') + ' e ' + arr[arr.length - 1];
+    };
+    const muscleStr = joinPt(orderedMuscles);
+    if (prefix && prefix.startsWith('Ênfase')) {
+      return prefix + ' (' + muscleStr + ')';
+    }
+    return muscleStr;
+  };
+
+  // Pick exercises matching a specific subGroup first (preventing 3x Panturrilhas on Posterior/Abdutores days!)
+  function pickBySubGroupStrict(pool, targetSub, regionFallback, userLevel, phaseName, dayUsed, avoidStrictSet, avoidSoftSet) {
+    const scoreFn = (ex) => {
+      const c = getExerciseClassification(ex);
+      let sc = 0;
+      if (userLevel === 'Iniciante') sc += (c.d === 'Iniciante' ? 28 : c.d === 'Intermediário' ? 10 : -15);
+      else if (userLevel === 'Intermediário') sc += (c.d === 'Intermediário' ? 24 : c.d === 'Iniciante' ? 16 : 8);
+      else sc += (c.d === 'Avançado' ? 24 : c.d === 'Intermediário' ? 18 : 6);
+
+      if (phaseName === 'Resistência') sc += (c.d === 'Iniciante' ? 18 : 10);
+      else if (phaseName === 'Força') sc += (c.p === 'Base / Principal' ? 26 : 6);
+      else sc += (c.p === 'Isolador / Acessório' ? 12 : 10);
+
+      if (Array.isArray(c.f) && c.f.includes(phaseName)) sc += 15;
+      if (avoidStrictSet && avoidStrictSet.has(ex.id)) sc -= 120;
+      if (avoidSoftSet && avoidSoftSet.has(ex.id)) sc -= 35;
+      return sc + Math.random() * 12;
+    };
+
+    const subCandidates = pool.filter(e => !dayUsed.has(e.id) && getCleanSubGroupLabel(e) === targetSub);
+    if (subCandidates.length) {
+      subCandidates.sort((a, b) => scoreFn(b) - scoreFn(a));
+      dayUsed.add(subCandidates[0].id);
+      return subCandidates[0];
+    }
+    // Fallback to same Macro Região ONLY excluding Panturrilhas if targetSub wasn't Panturrilhas
+    const regCandidates = pool.filter(e => {
+      if (dayUsed.has(e.id)) return false;
+      const c = getExerciseClassification(e);
+      if (c.r !== regionFallback) return false;
+      if (targetSub !== 'Panturrilhas' && getCleanSubGroupLabel(e) === 'Panturrilhas') return false;
+      return true;
+    });
+    if (regCandidates.length) {
+      regCandidates.sort((a, b) => scoreFn(b) - scoreFn(a));
+      dayUsed.add(regCandidates[0].id);
+      return regCandidates[0];
+    }
+    return null;
+  }
+
+  // Wrap buildThreePhaseProgram so:
+  // 1) Emphasis days with sub-groups (Pernas 1/2, Costas 1/2, Braços 1/2) pick EXACTLY those sub-groups (never 3x Panturrilha!)
+  // 2) EVERY day's focus title is dynamically derived from the ACTUAL exercises in day.exercises!
+  const _v41BuildThreePhase = window.buildThreePhaseProgram;
+  window.buildThreePhaseProgram = function(selectedDays, goal, place, opts) {
+    const phases = _v41BuildThreePhase.apply(this, arguments);
+    const o = opts || {};
+    const userLevel = o.level || (APP_STATE.user && APP_STATE.user.level) || 'Intermediário';
+    const focus = o.focus || 'Equilibrado';
+    const pStr = String(place || '');
+    const isHomeGym = pStr.includes('Home Gym') || pStr.includes('Estação');
+    const allEx = (APP_STATE && Array.isArray(APP_STATE.exercises)) ? APP_STATE.exercises : [];
+    const pool = isHomeGym && typeof isHomeGymExercise === 'function' ? allEx.filter(e => isHomeGymExercise(e)) : allEx;
+
+    const prevPhaseDaySets = {};
+
+    phases.forEach((ph, pIdx) => {
+      const baseWk = ph.weeks && ph.weeks[0];
+      if (!baseWk || !Array.isArray(baseWk.days)) return;
+
+      let emphEncounter = 0;
+      const thisPhaseSets = {};
+
+      baseWk.days.forEach((d, dIdx) => {
+        const isEmphDay = String(d.focus || '').startsWith('Ênfase');
+        const targetReg = (focus === 'Abdômen') ? 'Core / Abdômen' : focus;
+        const subPlanList = isEmphDay && SUBGROUP_DAY_PLANS[targetReg];
+
+        if (subPlanList && subPlanList.length) {
+          const sp = subPlanList[emphEncounter % subPlanList.length];
+          emphEncounter++;
+
+          // Rebuild strength exercises of this emphasis day strictly following its sub-groups!
+          const cardioItems = (d.exercises || []).filter(it => {
+            const ex = allEx.find(x => x.id === it.exerciseId);
+            return it.measureMode === 'cardio' || (ex && getExerciseClassification(ex).r === 'Cardio');
+          });
+          const nonEmphFinisher = (d.exercises || []).filter(it => {
+            const ex = allEx.find(x => x.id === it.exerciseId);
+            const r = ex ? getExerciseClassification(ex).r : '';
+            return r && r !== targetReg && r !== 'Cardio' && it.measureMode !== 'cardio';
+          }).slice(0, 1);
+
+          const targetStrengthCount = Math.max(4, (d.exercises || []).length - cardioItems.length - nonEmphFinisher.length);
+          const dayUsed = new Set();
+          const strictAvoid = prevPhaseDaySets[dIdx] || new Set();
+          const newEmphItems = [];
+          const subCounts = {};
+
+          const pmRest = ph.name === 'Resistência' ? 45 : ph.name === 'Força' ? 120 : 75;
+          const pmRepsMin = ph.name === 'Resistência' ? 15 : ph.name === 'Força' ? 4 : 8;
+          const pmRepsMax = ph.name === 'Resistência' ? 20 : ph.name === 'Força' ? 6 : 12;
+          const pmSets = ph.name === 'Resistência' ? 3 : (userLevel === 'Iniciante' ? 3 : 4);
+
+          for (let slot = 0; slot < targetStrengthCount; slot++) {
+            const desiredSub = sp.subGroups[slot % sp.subGroups.length];
+            const picked = pickBySubGroupStrict(pool, desiredSub, targetReg, userLevel, ph.name, dayUsed, strictAvoid, null);
+            if (!picked) break;
+            const actualSub = getCleanSubGroupLabel(picked);
+            subCounts[actualSub] = (subCounts[actualSub] || 0) + 1;
+            const cls = getExerciseClassification(picked);
+            const isTimed = cls.r === 'Core / Abdômen' && String(picked.name).toLowerCase().includes('prancha');
+            newEmphItems.push({
+              exerciseId: picked.id,
+              position: newEmphItems.length + 1,
+              technique: 'Convencional',
+              setsTarget: pmSets,
+              repsMin: isTimed ? 45 : pmRepsMin,
+              repsMax: isTimed ? 60 : pmRepsMax,
+              restSeconds: pmRest,
+              targetRir: ph.name === 'Hipertrofia' ? 1 : 2,
+              measureMode: isTimed ? 'time' : 'reps',
+              targetMinutes: 0,
+              targetSeconds: isTimed ? 45 : 0,
+              notes: `Ênfase ${targetReg} · ${cls.d} · ${(isHomeGym && typeof getHomeGymEquipmentLabel === 'function') ? getHomeGymEquipmentLabel(picked) : (picked.equipment || '')}`
+            });
+          }
+
+          if (newEmphItems.length >= 3) {
+            const combined = [...newEmphItems, ...nonEmphFinisher, ...cardioItems].map((it, idx) => ({ ...it, position: idx + 1 }));
+            d.exercises = combined;
+          }
+          d.focus = window.buildExactDayFocusTitle(sp.prefix, d.exercises, allEx);
+        } else {
+          // Balanced day: compute exact title from the actual exercises in this day!
+          d.focus = window.buildExactDayFocusTitle('', d.exercises, allEx);
+        }
+
+        const st = typeof calculateDayWorkoutStats === 'function' ? calculateDayWorkoutStats(d.exercises) : { minutes: d.durationMinutes || 45, kcal: d.estKcal || 350 };
+        d.durationMinutes = st.minutes;
+        d.estKcal = st.kcal;
+        thisPhaseSets[dIdx] = new Set(d.exercises.map(e => e.exerciseId));
+      });
+
+      // Mirror updated Week 1 days into Weeks 2..4 of this phase
+      for (let wIdx = 1; wIdx < ph.weeks.length; wIdx++) {
+        ph.weeks[wIdx].days = baseWk.days.map(d => ({ ...d, exercises: d.exercises.map(e => ({ ...e })) }));
+      }
+      Object.keys(thisPhaseSets).forEach(k => { prevPhaseDaySets[k] = thisPhaseSets[k]; });
+    });
+
+    return phases;
+  };
+})();
+</script>
 </body>
 </html>
