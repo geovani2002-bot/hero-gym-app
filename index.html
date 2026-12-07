@@ -3263,32 +3263,8 @@ function renderHomeScreen() {
         </section>
       ` : ''}
 
-      <!-- 3. TREINO DE HOJE / EM ANDAMENTO -->
-      ${active ? `
-        <section class="rounded-2xl bg-surface border border-emerald-500/40 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <span class="text-xs font-bold uppercase text-emerald-400">Sessão em Andamento</span>
-            <h3 class="text-lg font-extrabold text-white mt-0.5">${escapeHtml(active.workoutName)}</h3>
-          </div>
-          <button type="button" onclick="UI_STATE.executionView=true; renderApp();" class="px-5 py-3 rounded-xl bg-emerald-500 text-gray-950 font-extrabold text-sm">CONTINUAR TREINO →</button>
-        </section>
-      ` : nextPlan ? `
-        <section class="rounded-2xl bg-surface border border-borderSubtle p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div class="flex items-center gap-2 text-xs text-gray-400">
-              <span class="font-bold uppercase text-accent">Treino de Hoje</span>
-              <span>· ⏱️ ~${formatMinutesHuman(calculateDayWorkoutStats(nextPlan.exercises).minutes)} · 💪 ${nextPlan.exercises.length} exercícios</span>
-            </div>
-            <h3 class="text-lg font-extrabold text-white mt-1">${escapeHtml(nextPlan.name)}</h3>
-          </div>
-          <div class="flex gap-2">
-            <button type="button" onclick="setTab('workout')" class="px-4 py-3 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-gray-200">Fichas</button>
-            <button type="button" onclick="startWorkout('${nextPlan.id}')" class="px-5 py-3 rounded-xl bg-gradient-to-r ${accentGrad} text-white font-extrabold text-sm flex items-center gap-1.5 shadow">
-              <i data-lucide="play" class="w-4 h-4"></i> Começar
-            </button>
-          </div>
-        </section>
-      ` : ''}
+      <!-- 3. TREINO DE HOJE / EM ANDAMENTO (v49: Prioridade Plano Personalizado) -->
+      ${typeof renderHomeTodayShortcutCard === 'function' ? renderHomeTodayShortcutCard(active, nextPlan, accentGrad) : ''}
 
       <!-- 4. CONTADOR DE ÁGUA + SUGESTÃO DE ALIMENTAÇÃO POR HORÁRIO -->
             <!-- 2a. EXERCÍCIO AVULSO (COM OCR DE PRINT DE OUTRO APP) -->
@@ -3950,7 +3926,7 @@ function renderPeriodizedProgramView(accentGrad) {
                 </div>
                 <div class="flex-1 min-w-0">
                   <p class="font-bold text-sm sm:text-base text-white truncate">${escapeHtml(ex.name)}</p>
-                  <p class="text-xs text-gray-400 mt-0.5">${(Number(item.durationMinutes) > 0 || isCardioExerciseObj(ex)) ? formatMinutesHuman(Number(item.durationMinutes) || 30) + ' · Cardio/Tempo fixo' : `${item.setsTarget} séries · ${item.repsMin}–${item.repsMax} reps · Desc. ${item.restSeconds}s${Number(item.targetWeightKg) > 0 ? ' · ' + item.targetWeightKg + ' kg' : ''}`} ${item.technique && item.technique !== 'Convencional' ? '· ' + escapeHtml(item.technique) : ''}</p>
+                  <p class="text-xs text-gray-400 mt-0.5">${typeof formatProgramExerciseMetaLine === 'function' ? formatProgramExerciseMetaLine(item, ex) : ''}</p>
                   <div class="flex items-center gap-1.5 mt-1">
                     <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-bgSecondary text-accent">${escapeHtml(ex.primaryMuscle)}</span>
                     <span class="text-[10px] text-gray-500">Toque para editar</span>
@@ -4011,38 +3987,50 @@ function renderPeriodizedProgramView(accentGrad) {
         <p class="text-xs text-gray-400 mt-2">${escapeHtml(activePhase.desc)}</p>
       </div>
 
-      <!-- Semanas (Semana 1..4) -->
+      <!-- Semanas (Semana 1..4) — v49: Fechamento automático aos domingos + Pendente -->
       <div class="space-y-3">
-        ${activePhase.weeks.map(wk => {
-          const isOpen = prog.expandedWeek === wk.weekNumber;
-          return `
-            <div class="rounded-2xl bg-surface border border-borderSubtle overflow-hidden">
-              <button type="button" onclick="toggleProgramWeek(${wk.weekNumber})" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-surfaceElevated transition">
-                <span class="font-extrabold text-sm text-white flex items-center gap-2">Semana ${wk.weekNumber} <i data-lucide="dumbbell" class="w-4 h-4 text-accent"></i> ${(() => {
-                  const wkDone = wk.days.filter((_, dIdx) => completedSet.has(`${prog.activePhaseIndex + 1}-${wk.weekNumber}-${dIdx}`)).length;
-                  const wkTotal = wk.days.length;
-                  return wkDone === wkTotal && wkTotal > 0
-                    ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">✓ Concluída</span>`
-                    : `<span class="text-[10px] font-mono text-gray-400">${wkDone}/${wkTotal}</span>`;
-                })()}</span>
-                <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-gray-400"></i>
-              </button>
-              ${isOpen ? `
-                <div class="px-4 pb-4 space-y-2.5 border-t border-borderSubtle/60 pt-3">
-                  <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400">
-                    <span>Use <strong class="text-white">↑ ↓</strong> para trocar a ordem dos grupos entre os dias da semana</span>
-                    <button type="button" onclick="applyWeekDayOrderToPhase(${prog.activePhaseIndex}, ${wk.weekNumber})" class="px-2.5 py-1 rounded-lg bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-[10px] font-bold text-accent">Aplicar ordem na fase</button>
-                  </div>
-                  ${wk.days.map((d, dIdx) => {
-                    const isToday = d.dayName === todayLabel;
-                    return `
-                      <div onclick="openProgramDayDetail(${prog.activePhaseIndex}, ${wk.weekNumber}, ${dIdx})" class="cursor-pointer p-3.5 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border ${isToday ? 'border-accent/60' : 'border-borderSubtle'} flex items-center justify-between gap-3 transition">
-                        <div>
-                          <div class="flex items-center gap-2">
-                            <span class="text-xs font-bold text-accent">${escapeHtml(d.dayName)}</span>
-                            ${isToday ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white text-gray-950">Hoje</span>` : ''}
-                            ${completedSet.has(`${prog.activePhaseIndex + 1}-${wk.weekNumber}-${dIdx}`) ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">✓ Concluído</span>` : ''}
-                          </div>
+        ${(() => {
+          if (typeof syncPeriodizedWeekRollover === 'function') syncPeriodizedWeekRollover(prog, false);
+          const curPhaseForWeeks = prog.phases[prog.activePhaseIndex] || activePhase;
+          const activeWkNum = Number(prog.currentWeekNumber) || 1;
+          const todayMon0 = typeof getTodayMon0 === 'function' ? getTodayMon0(new Date()) : 0;
+          return curPhaseForWeeks.weeks.map(wk => {
+            const isOpen = prog.expandedWeek === wk.weekNumber;
+            const wkDone = wk.days.filter((_, dIdx) => completedSet.has(`${prog.activePhaseIndex + 1}-${wk.weekNumber}-${dIdx}`)).length;
+            const wkTotal = wk.days.length;
+            const isWkClosed = Boolean(wk.closed) || (wk.weekNumber < activeWkNum);
+            const isWkCurrent = !isWkClosed && (wk.weekNumber === activeWkNum);
+            const wkBadge = (wkDone === wkTotal && wkTotal > 0)
+              ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">✓ Concluída</span>`
+              : isWkClosed
+                ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">${wkDone}/${wkTotal} · Encerrada</span>`
+                : `<span class="text-[10px] font-mono text-gray-400">${wkDone}/${wkTotal}</span>${isWkCurrent ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-accent/15 text-accent">Semana Atual</span>' : ''}`;
+            return `
+              <div class="rounded-2xl bg-surface border ${isWkCurrent ? 'border-accent/40' : 'border-borderSubtle'} overflow-hidden">
+                <button type="button" onclick="toggleProgramWeek(${wk.weekNumber})" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-surfaceElevated transition">
+                  <span class="font-extrabold text-sm text-white flex items-center gap-2 flex-wrap">Semana ${wk.weekNumber} <i data-lucide="dumbbell" class="w-4 h-4 text-accent"></i> ${wkBadge}</span>
+                  <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-gray-400 shrink-0"></i>
+                </button>
+                ${isOpen ? `
+                  <div class="px-4 pb-4 space-y-2.5 border-t border-borderSubtle/60 pt-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400">
+                      <span>Use <strong class="text-white">↑ ↓</strong> para trocar a ordem dos grupos entre os dias da semana</span>
+                      <button type="button" onclick="applyWeekDayOrderToPhase(${prog.activePhaseIndex}, ${wk.weekNumber})" class="px-2.5 py-1 rounded-lg bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-[10px] font-bold text-accent">Aplicar ordem na fase</button>
+                    </div>
+                    ${wk.days.map((d, dIdx) => {
+                      const dayKey = `${prog.activePhaseIndex + 1}-${wk.weekNumber}-${dIdx}`;
+                      const isDone = completedSet.has(dayKey);
+                      const isToday = isWkCurrent && (d.dayName === todayLabel);
+                      const dayOrder = typeof getWeekdayOrderMon0 === 'function' ? getWeekdayOrderMon0(d.dayName) : 99;
+                      const isPending = !isDone && (isWkClosed || (isWkCurrent && dayOrder < todayMon0));
+                      return `
+                        <div onclick="openProgramDayDetail(${prog.activePhaseIndex}, ${wk.weekNumber}, ${dIdx})" class="cursor-pointer p-3.5 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border ${isToday ? 'border-accent/60' : isPending ? 'border-amber-500/40' : 'border-borderSubtle'} flex items-center justify-between gap-3 transition">
+                          <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                              <span class="text-xs font-bold text-accent">${escapeHtml(d.dayName)}</span>
+                              ${isToday ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white text-gray-950">Hoje</span>` : ''}
+                              ${isDone ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">✓ Concluído</span>` : isPending ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35">⚠ Pendente</span>` : ''}
+                            </div>
                           <p class="font-bold text-sm text-white mt-0.5">${escapeHtml(d.focus)}</p>
                           <p class="text-[11px] text-gray-400 mt-0.5">${escapeHtml(d.level)} · ${formatMinutesHuman(calculateDayWorkoutStats(d.exercises).minutes)} · ${d.exercises.length} exercícios</p>
                         </div>
@@ -4062,7 +4050,8 @@ function renderPeriodizedProgramView(accentGrad) {
               ` : ''}
             </div>
           `;
-        }).join('')}
+          }).join('');
+        })()}
       </div>
     </div>
   `;
@@ -6233,6 +6222,7 @@ window.confirmFinishSession = function() {
       if (!Array.isArray(prog.completedDays)) prog.completedDays = [];
       const key = `${Number(m[1]) + 1}-${m[2]}-${m[3]}`;
       if (!prog.completedDays.includes(key)) prog.completedDays.push(key);
+      if (typeof syncPeriodizedWeekRollover === 'function') syncPeriodizedWeekRollover(prog, true);
     }
   }
   APP_STATE.gamification.xp += xp.totalXp;
@@ -13529,6 +13519,405 @@ window.TIME_RPE_FEELINGS = [
             })));
           } else {
             patchHiit(savedItem);
+          }
+          markDirty();
+          renderApp();
+        }
+      }
+      return res;
+    };
+  }
+})();
+</script>
+<script>
+// === HERO GYM v49: Sunday Auto-Rollover + Pendente, Home Personalized Priority & Exact 0:59/M:SS Time Formatting ===
+(function() {
+  const WEEKDAY_MON0 = {
+    'segunda-feira': 0, 'segunda': 0,
+    'terca-feira': 1, 'terça-feira': 1, 'terca': 1, 'terça': 1,
+    'quarta-feira': 2, 'quarta': 2,
+    'quinta-feira': 3, 'quinta': 3,
+    'sexta-feira': 4, 'sexta': 4,
+    'sabado': 5, 'sábado': 5,
+    'domingo': 6
+  };
+
+  window.getWeekdayOrderMon0 = function(dayName) {
+    const k = String(dayName || '').trim().toLowerCase();
+    return (k in WEEKDAY_MON0) ? WEEKDAY_MON0[k] : 99;
+  };
+
+  window.getTodayMon0 = function(dateObj) {
+    const d = dateObj instanceof Date ? dateObj : new Date();
+    const g = d.getDay();
+    return g === 0 ? 6 : g - 1;
+  };
+
+  window.getLocalDateIso = function(dateObj) {
+    const d = dateObj instanceof Date ? dateObj : new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  window.getLocalMondayIso = function(dateObj) {
+    const d = dateObj instanceof Date ? new Date(dateObj.getTime()) : new Date();
+    d.setHours(12, 0, 0, 0);
+    const day = d.getDay();
+    const diff = (day === 0) ? -6 : (1 - day);
+    d.setDate(d.getDate() + diff);
+    return window.getLocalDateIso(d);
+  };
+
+  function addDaysToIso(isoStr, days) {
+    const parts = String(isoStr || '').split('-').map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return window.getLocalMondayIso(new Date());
+    const d = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0, 0);
+    d.setDate(d.getDate() + days);
+    return window.getLocalDateIso(d);
+  }
+
+  function inferWeekMondayFromSessions(phaseIdx, weekNum) {
+    if (!APP_STATE || !Array.isArray(APP_STATE.sessions)) return null;
+    const prefix = `prog_${phaseIdx}_${weekNum}_`;
+    const matches = APP_STATE.sessions
+      .filter(s => s && s.status === 'completed' && typeof s.workoutId === 'string' && s.workoutId.startsWith(prefix))
+      .map(s => new Date(s.finishedAt || s.startedAt || 0))
+      .filter(dt => !isNaN(dt.getTime()))
+      .sort((a, b) => a - b);
+    if (!matches.length) return null;
+    return window.getLocalMondayIso(matches[0]);
+  }
+
+  function advanceToNextWeek(prog, newMondayIso) {
+    const pIdx = Number(prog.activePhaseIndex) || 0;
+    const phase = prog.phases && prog.phases[pIdx];
+    if (!phase || !Array.isArray(phase.weeks) || !phase.weeks.length) return false;
+    const curWkNum = Number(prog.currentWeekNumber) || 1;
+    const curIdx = phase.weeks.findIndex(w => w.weekNumber === curWkNum);
+    if (curIdx >= 0 && curIdx < phase.weeks.length - 1) {
+      const nextWk = phase.weeks[curIdx + 1];
+      prog.currentWeekNumber = nextWk.weekNumber;
+      prog.expandedWeek = nextWk.weekNumber;
+      nextWk.weekMondayIso = newMondayIso;
+      prog.activeWeekMondayIso = newMondayIso;
+      return true;
+    }
+    // End of phase -> advance to next phase Week 1 if available
+    if (pIdx < prog.phases.length - 1) {
+      prog.activePhaseIndex = pIdx + 1;
+      const nextPhase = prog.phases[pIdx + 1];
+      const firstWk = nextPhase && nextPhase.weeks && nextPhase.weeks[0];
+      if (firstWk) {
+        prog.currentWeekNumber = firstWk.weekNumber;
+        prog.expandedWeek = firstWk.weekNumber;
+        firstWk.weekMondayIso = newMondayIso;
+        prog.activeWeekMondayIso = newMondayIso;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Synchronizes weekly Sunday closing & rollover to next week
+  window.syncPeriodizedWeekRollover = function(prog, fromJustFinished) {
+    if (!prog || !Array.isArray(prog.phases) || !prog.phases.length) return false;
+    const pIdx = Number(prog.activePhaseIndex) || 0;
+    const phase = prog.phases[pIdx];
+    if (!phase || !Array.isArray(phase.weeks) || !phase.weeks.length) return false;
+
+    const now = new Date();
+    const todayMonday = window.getLocalMondayIso(now);
+    const isSundayToday = (now.getDay() === 0);
+    let changed = false;
+
+    if (!prog.currentWeekNumber) {
+      prog.currentWeekNumber = Number(prog.expandedWeek) || phase.weeks[0].weekNumber || 1;
+      changed = true;
+    }
+
+    let curWk = phase.weeks.find(w => w.weekNumber === prog.currentWeekNumber) || phase.weeks[0];
+    if (!curWk) return false;
+
+    // Anchor existing week's calendar Monday (infer from completed sessions of that week if missing)
+    if (!curWk.weekMondayIso) {
+      const inferred = inferWeekMondayFromSessions(pIdx, curWk.weekNumber);
+      curWk.weekMondayIso = inferred || prog.activeWeekMondayIso || todayMonday;
+      prog.activeWeekMondayIso = curWk.weekMondayIso;
+      changed = true;
+    }
+
+    const completedSet = new Set(Array.isArray(prog.completedDays) ? prog.completedDays : []);
+
+    // Case 1: Calendar rollover — Sunday of curWk already passed (todayMonday > curWk.weekMondayIso)
+    if (todayMonday > curWk.weekMondayIso && !curWk.closed) {
+      curWk.closed = true;
+      curWk.closedAt = now.toISOString();
+      advanceToNextWeek(prog, todayMonday);
+      changed = true;
+    } else if (isSundayToday && !curWk.closed && curWk.weekMondayIso === todayMonday) {
+      // Case 2: Today IS Sunday — if Sunday's scheduled workout is completed, close the week automatically!
+      const sunIdx = (curWk.days || []).findIndex(d => window.getWeekdayOrderMon0(d.dayName) === 6);
+      if (sunIdx !== -1 && completedSet.has(`${pIdx + 1}-${curWk.weekNumber}-${sunIdx}`)) {
+        curWk.closed = true;
+        curWk.closedAt = now.toISOString();
+        const nextMonday = addDaysToIso(todayMonday, 7);
+        advanceToNextWeek(prog, nextMonday);
+        changed = true;
+        if (fromJustFinished && typeof showToast === 'function') {
+          showToast(`Semana ${curWk.weekNumber} concluída! Avançamos automaticamente para a Semana ${prog.currentWeekNumber}.`, 'success');
+        }
+      }
+    }
+
+    if (changed && typeof markDirty === 'function') {
+      markDirty();
+    }
+    return changed;
+  };
+
+  // === Feature 2: Home "TREINO DE HOJE" prioritizing Plano Personalizado ===
+  window.renderHomeTodayShortcutCard = function(active, nextPlan, accentGrad) {
+    if (active) {
+      return `
+        <section class="rounded-2xl bg-surface border border-emerald-500/40 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <span class="text-xs font-bold uppercase text-emerald-400">Sessão em Andamento</span>
+            <h3 class="text-lg font-extrabold text-white mt-0.5">${escapeHtml(active.workoutName)}</h3>
+          </div>
+          <button type="button" onclick="UI_STATE.executionView=true; renderApp();" class="px-5 py-3 rounded-xl bg-emerald-500 text-gray-950 font-extrabold text-sm">CONTINUAR TREINO →</button>
+        </section>
+      `;
+    }
+
+    const prog = (APP_STATE && APP_STATE.periodizedProgram && Array.isArray(APP_STATE.periodizedProgram.phases) && APP_STATE.periodizedProgram.phases.length)
+      ? APP_STATE.periodizedProgram
+      : null;
+
+    if (prog) {
+      window.syncPeriodizedWeekRollover(prog, false);
+      const pIdx = Number(prog.activePhaseIndex) || 0;
+      const phase = prog.phases[pIdx];
+      const curWkNum = Number(prog.currentWeekNumber) || Number(prog.expandedWeek) || 1;
+      const curWk = phase && (phase.weeks.find(w => w.weekNumber === curWkNum) || phase.weeks[0]);
+      const todayNames = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+      const todayLabel = todayNames[new Date().getDay()];
+      const completedSet = new Set(Array.isArray(prog.completedDays) ? prog.completedDays : []);
+
+      if (curWk && Array.isArray(curWk.days) && curWk.days.length) {
+        const todayDayIdx = curWk.days.findIndex(d => d.dayName === todayLabel);
+        const hasPersonalToday = (todayDayIdx !== -1);
+        const dayKey = hasPersonalToday ? `${pIdx + 1}-${curWk.weekNumber}-${todayDayIdx}` : null;
+        const isPersonalTodayDone = hasPersonalToday && completedSet.has(dayKey);
+
+        // Priority 1: Personalized workout scheduled for today & NOT yet completed -> ALWAYS show it first!
+        if (hasPersonalToday && !isPersonalTodayDone) {
+          const d = curWk.days[todayDayIdx];
+          const stats = typeof calculateDayWorkoutStats === 'function' ? calculateDayWorkoutStats(d.exercises) : { minutes: 45 };
+          return `
+            <section class="rounded-2xl bg-surface border border-accent/45 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md">
+              <div>
+                <div class="flex items-center flex-wrap gap-2 text-xs text-gray-400">
+                  <span class="font-extrabold uppercase text-accent">Treino de Hoje · Personalizado</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-accent/15 text-accent">Sem ${curWk.weekNumber} · ${escapeHtml(phase.name || ('Fase ' + (pIdx + 1)))}</span>
+                </div>
+                <h3 class="text-lg font-extrabold text-white mt-1">${escapeHtml(d.focus)}</h3>
+                <p class="text-xs text-gray-400 mt-0.5">⏱️ ~${formatMinutesHuman(stats.minutes)} · 💪 ${d.exercises.length} exercícios · ${escapeHtml(d.dayName)}</p>
+              </div>
+              <div class="flex gap-2">
+                <button type="button" onclick="openProgramDayDetail(${pIdx}, ${curWk.weekNumber}, ${todayDayIdx})" class="px-4 py-3 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-gray-200">Ver Ficha</button>
+                <button type="button" onclick="startProgramDayWorkout(${pIdx}, ${curWk.weekNumber}, ${todayDayIdx})" class="px-5 py-3 rounded-xl bg-gradient-to-r ${accentGrad} text-white font-extrabold text-sm flex items-center gap-1.5 shadow">
+                  <i data-lucide="play" class="w-4 h-4"></i> Começar
+                </button>
+              </div>
+            </section>
+          `;
+        }
+
+        // Priority 2: Personalized workout for today IS completed -> NOW unlock other workouts if available!
+        if (hasPersonalToday && isPersonalTodayDone) {
+          if (nextPlan) {
+            return `
+              <section class="rounded-2xl bg-surface border border-emerald-500/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div class="flex items-center flex-wrap gap-2 text-xs text-gray-400">
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">✓ Personalizado de hoje concluído</span>
+                    <span class="font-bold uppercase text-accent">Treino Extra Disponível</span>
+                  </div>
+                  <h3 class="text-lg font-extrabold text-white mt-1">${escapeHtml(nextPlan.name)}</h3>
+                  <p class="text-xs text-gray-400 mt-0.5">⏱️ ~${formatMinutesHuman(calculateDayWorkoutStats(nextPlan.exercises).minutes)} · 💪 ${nextPlan.exercises.length} exercícios</p>
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" onclick="setTab('workout')" class="px-4 py-3 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-gray-200">Fichas</button>
+                  <button type="button" onclick="startWorkout('${nextPlan.id}')" class="px-5 py-3 rounded-xl bg-gradient-to-r ${accentGrad} text-white font-extrabold text-sm flex items-center gap-1.5 shadow">
+                    <i data-lucide="play" class="w-4 h-4"></i> Começar
+                  </button>
+                </div>
+              </section>
+            `;
+          }
+          return `
+            <section class="rounded-2xl bg-surface border border-emerald-500/40 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <span class="text-xs font-extrabold uppercase text-emerald-400">✓ Treino Personalizado Concluído</span>
+                <h3 class="text-lg font-extrabold text-white mt-0.5">Meta de hoje cumprida!</h3>
+                <p class="text-xs text-gray-400 mt-0.5">Você já concluiu o treino personalizado de ${escapeHtml(todayLabel)} (Semana ${curWk.weekNumber}).</p>
+              </div>
+              <button type="button" onclick="setTab('workout')" class="px-4 py-3 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-gray-200">Ver Semana</button>
+            </section>
+          `;
+        }
+
+        // Priority 3: Today is a rest day in the personalized plan -> show nextPlan if exists, or rest-day summary
+        if (!hasPersonalToday) {
+          if (nextPlan) {
+            return `
+              <section class="rounded-2xl bg-surface border border-borderSubtle p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div class="flex items-center flex-wrap gap-2 text-xs text-gray-400">
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-bgSecondary text-gray-300 border border-borderSubtle">Descanso no Personalizado</span>
+                    <span class="font-bold uppercase text-accent">Treino Extra</span>
+                  </div>
+                  <h3 class="text-lg font-extrabold text-white mt-1">${escapeHtml(nextPlan.name)}</h3>
+                  <p class="text-xs text-gray-400 mt-0.5">⏱️ ~${formatMinutesHuman(calculateDayWorkoutStats(nextPlan.exercises).minutes)} · 💪 ${nextPlan.exercises.length} exercícios</p>
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" onclick="setTab('workout')" class="px-4 py-3 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-gray-200">Fichas</button>
+                  <button type="button" onclick="startWorkout('${nextPlan.id}')" class="px-5 py-3 rounded-xl bg-gradient-to-r ${accentGrad} text-white font-extrabold text-sm flex items-center gap-1.5 shadow">
+                    <i data-lucide="play" class="w-4 h-4"></i> Começar
+                  </button>
+                </div>
+              </section>
+            `;
+          }
+          return `
+            <section class="rounded-2xl bg-surface border border-borderSubtle p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <span class="text-xs font-bold uppercase text-accent">Dia de Recuperação · Semana ${curWk.weekNumber}</span>
+                <h3 class="text-lg font-extrabold text-white mt-0.5">Descanso programado hoje</h3>
+                <p class="text-xs text-gray-400 mt-0.5">Aproveite para recuperar ou acesse suas fichas se quiser adiantar um treino.</p>
+              </div>
+              <button type="button" onclick="setTab('workout')" class="px-4 py-3 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-gray-200">Ver Fichas</button>
+            </section>
+          `;
+        }
+      }
+    }
+
+    // Priority 4: No personalized plan, but custom workoutPlans exist
+    if (nextPlan) {
+      return `
+        <section class="rounded-2xl bg-surface border border-borderSubtle p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2 text-xs text-gray-400">
+              <span class="font-bold uppercase text-accent">Treino de Hoje</span>
+              <span>· ⏱️ ~${formatMinutesHuman(calculateDayWorkoutStats(nextPlan.exercises).minutes)} · 💪 ${nextPlan.exercises.length} exercícios</span>
+            </div>
+            <h3 class="text-lg font-extrabold text-white mt-1">${escapeHtml(nextPlan.name)}</h3>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="setTab('workout')" class="px-4 py-3 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-gray-200">Fichas</button>
+            <button type="button" onclick="startWorkout('${nextPlan.id}')" class="px-5 py-3 rounded-xl bg-gradient-to-r ${accentGrad} text-white font-extrabold text-sm flex items-center gap-1.5 shadow">
+              <i data-lucide="play" class="w-4 h-4"></i> Começar
+            </button>
+          </div>
+        </section>
+      `;
+    }
+
+    // Priority 5: Neither personalized plan nor custom workouts exist -> prompt user to create a workout!
+    return `
+      <section class="rounded-2xl bg-surface border border-dashed border-accent/45 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="text-xs font-extrabold uppercase text-accent">Treino de Hoje</span>
+          <h3 class="text-lg font-extrabold text-white mt-0.5">Nenhum treino cadastrado</h3>
+          <p class="text-xs text-gray-400 mt-0.5">Crie seu Treino Personalizado ou cadastre uma ficha para liberar o atalho diário aqui.</p>
+        </div>
+        <button type="button" onclick="if (typeof openAiQuizModal === 'function') openAiQuizModal(); else setTab('workout');" class="px-5 py-3 rounded-xl bg-gradient-to-r ${accentGrad} text-white font-extrabold text-sm shadow shrink-0">Criar Treino</button>
+      </section>
+    `;
+  };
+
+  // === Feature 3: Exact time display (0:01..0:59 -> 0:SS, whole minutes -> X min, mixed -> M:SS) ===
+  window.formatExerciseDurationLabel = function(totalSec) {
+    const s = Math.max(0, Math.round(Number(totalSec) || 0));
+    if (s <= 59) return `0:${String(s).padStart(2, '0')}`;
+    const mins = Math.floor(s / 60);
+    const rem = s % 60;
+    if (rem === 0) return `${mins} min`;
+    return `${mins}:${String(rem).padStart(2, '0')}`;
+  };
+
+  window.formatProgramExerciseMetaLine = function(item, ex) {
+    const isCardio = (typeof isCardioExerciseObj === 'function' && isCardioExerciseObj(ex)) || (ex && ex.primaryMuscle === 'Cardio');
+    const isHiit = typeof window.isHiitExercise === 'function' ? window.isHiitExercise({ planConfig: item }, ex) : false;
+    const td = typeof window.getTargetTimeDetails === 'function' ? window.getTargetTimeDetails({ planConfig: item }, ex) : { mode: 'reps', totalSec: 0, isCardio };
+    const isTimed = isCardio || item.measureMode === 'time' || item.measureMode === 'cardio' || td.mode === 'time';
+
+    let parts = [];
+    if (isTimed && td.totalSec > 0) {
+      const timeLabel = window.formatExerciseDurationLabel(td.totalSec);
+      if (isCardio) {
+        if (isHiit) {
+          const proto = typeof window.getHiitProtocol === 'function' ? window.getHiitProtocol({ planConfig: item }, ex) : { workSec: 30, restSec: 30 };
+          parts.push(`${timeLabel} · HIIT ${proto.workSec}/${proto.restSec}s`);
+        } else {
+          parts.push(`${timeLabel} · Cardio/Tempo fixo`);
+        }
+        if (Number(item.targetWeightKg) > 0) {
+          const nm = String((ex && ex.name) || '').toLowerCase();
+          const unit = nm.includes('esteira') ? 'km/h' : (nm.includes('bike') || nm.includes('spinning') ? 'nv' : 'kg');
+          parts.push(`${item.targetWeightKg} ${unit}`);
+        }
+      } else {
+        parts.push(`${item.setsTarget || 3} séries · ${timeLabel} · Desc. ${item.restSeconds || 60}s`);
+        if (Number(item.targetWeightKg) > 0) parts.push(`${item.targetWeightKg} kg`);
+      }
+    } else {
+      parts.push(`${item.setsTarget || 3} séries · ${item.repsMin || 8}–${item.repsMax || 12} reps · Desc. ${item.restSeconds || 60}s`);
+      if (Number(item.targetWeightKg) > 0) parts.push(`${item.targetWeightKg} kg`);
+    }
+    if (item.technique && item.technique !== 'Convencional' && !isCardio) {
+      parts.push(escapeHtml(item.technique));
+    }
+    return parts.join(' · ');
+  };
+
+  // Fix saveProgramDayExercise so sub-minute times (e.g. 0:20 Prancha) NEVER save durationMinutes=1 and normalize >=60s cleanly!
+  const _prevSaveV49 = window.saveProgramDayExercise;
+  if (typeof _prevSaveV49 === 'function') {
+    window.saveProgramDayExercise = function(phaseIdx, weekNum, dayIdx, exIdx, applyToPhase) {
+      const mode = (document.getElementById('pe-measure-mode') && document.getElementById('pe-measure-mode').value) || 'reps';
+      let normMin = 0, normSec = 0;
+      if (mode === 'time') {
+        const rawM = Math.max(0, Math.round(Number(document.getElementById('pe-rmin') && document.getElementById('pe-rmin').value) || 0));
+        const rawS = Math.max(0, Math.round(Number(document.getElementById('pe-rmax') && document.getElementById('pe-rmax').value) || 0));
+        const totalSec = Math.max(1, rawM * 60 + rawS);
+        normMin = Math.floor(totalSec / 60);
+        normSec = totalSec % 60;
+        if (document.getElementById('pe-rmin')) document.getElementById('pe-rmin').value = normMin;
+        if (document.getElementById('pe-rmax')) document.getElementById('pe-rmax').value = normSec;
+        if (document.getElementById('pe-dur')) document.getElementById('pe-dur').value = (normMin > 0 && normSec === 0) ? normMin : 0;
+      }
+      const res = _prevSaveV49.apply(this, arguments);
+      if (mode === 'time') {
+        const prog = ensurePeriodizedProgram();
+        const phase = prog && prog.phases[phaseIdx];
+        const dayObj = phase && phase.weeks[weekNum - 1] && phase.weeks[weekNum - 1].days[dayIdx];
+        const savedItem = dayObj && dayObj.exercises[exIdx];
+        if (savedItem) {
+          const patchNorm = (o) => {
+            o.targetMinutes = normMin;
+            o.targetSeconds = normSec;
+            o.durationMinutes = (normMin > 0 && normSec === 0) ? normMin : 0;
+          };
+          if (applyToPhase) {
+            (phase.weeks || []).forEach(w => (w.days || []).forEach(d => (d.exercises || []).forEach(e => {
+              if (e.exerciseId === savedItem.exerciseId) patchNorm(e);
+            })));
+          } else {
+            patchNorm(savedItem);
           }
           markDirty();
           renderApp();
