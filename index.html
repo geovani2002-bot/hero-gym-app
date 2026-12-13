@@ -4020,9 +4020,11 @@ function renderPeriodizedProgramView(accentGrad) {
                     ${wk.days.map((d, dIdx) => {
                       const dayKey = `${prog.activePhaseIndex + 1}-${wk.weekNumber}-${dIdx}`;
                       const isDone = completedSet.has(dayKey);
-                      const isToday = isWkCurrent && (d.dayName === todayLabel);
-                      const dayOrder = typeof getWeekdayOrderMon0 === 'function' ? getWeekdayOrderMon0(d.dayName) : 99;
-                      const isPending = !isDone && (isWkClosed || (isWkCurrent && dayOrder < todayMon0));
+                      const dayState = typeof getProgramDayCalendarState === 'function'
+                        ? getProgramDayCalendarState(prog, wk, d, isWkCurrent, isWkClosed)
+                        : { isToday: isWkCurrent && (d.dayName === todayLabel), isPending: false };
+                      const isToday = dayState.isToday;
+                      const isPending = !isDone && dayState.isPending;
                       return `
                         <div onclick="openProgramDayDetail(${prog.activePhaseIndex}, ${wk.weekNumber}, ${dIdx})" class="cursor-pointer p-3.5 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border ${isToday ? 'border-accent/60' : isPending ? 'border-amber-500/40' : 'border-borderSubtle'} flex items-center justify-between gap-3 transition">
                           <div>
@@ -13924,6 +13926,266 @@ window.TIME_RPE_FEELINGS = [
         }
       }
       return res;
+    };
+  }
+})();
+</script>
+<script>
+// === HERO GYM v50: Clean New-Plan Schedule Anchor & Accurate Day Calendar State ===
+(function() {
+  function addDaysIso(isoStr, days) {
+    const parts = String(isoStr || '').split('-').map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return window.getLocalDateIso(new Date());
+    const d = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0, 0);
+    d.setDate(d.getDate() + days);
+    return window.getLocalDateIso(d);
+  }
+
+  window.computeProgramStartAnchor = function(selectedDays, refDate) {
+    const now = refDate instanceof Date ? refDate : new Date();
+    const todayIso = window.getLocalDateIso(now);
+    const todayMon0 = window.getTodayMon0(now);
+    const todayMonday = window.getLocalMondayIso(now);
+
+    const orders = (Array.isArray(selectedDays) ? selectedDays : [])
+      .map(d => window.getWeekdayOrderMon0(d))
+      .filter(n => n >= 0 && n <= 6)
+      .sort((a, b) => a - b);
+
+    if (!orders.length) {
+      return { week1MondayIso: todayMonday, startDateIso: todayIso };
+    }
+
+    // Find the first scheduled training day >= today in this calendar week
+    const remainingThisWeek = orders.filter(o => o >= todayMon0);
+    if (remainingThisWeek.length > 0) {
+      const firstDayOrder = remainingThisWeek[0];
+      return {
+        week1MondayIso: todayMonday,
+        startDateIso: addDaysIso(todayMonday, firstDayOrder)
+      };
+    }
+
+    // No scheduled training days left this calendar week (e.g. created Sunday for Mon-Thu/Mon-Sat)
+    // -> Week 1 starts NEXT calendar week on its first scheduled training day!
+    const nextMonday = addDaysIso(todayMonday, 7);
+    return {
+      week1MondayIso: nextMonday,
+      startDateIso: addDaysIso(nextMonday, orders[0])
+    };
+  };
+
+  window.resetProgramScheduleFresh = function(prog, refDate) {
+    if (!prog || !Array.isArray(prog.phases) || !prog.phases.length) return prog;
+    const now = refDate instanceof Date ? refDate : new Date();
+    const anchor = window.computeProgramStartAnchor(prog.selectedDays, now);
+
+    prog.programId = prog.programId || ('prog_' + Date.now());
+    prog.createdAt = now.toISOString();
+    prog.startDateIso = anchor.startDateIso;
+    prog.activePhaseIndex = 0;
+    prog.currentWeekNumber = 1;
+    prog.expandedWeek = 1;
+    prog.completedDays = [];
+    prog.activeWeekMondayIso = anchor.week1MondayIso;
+    prog._v50AnchorReady = true;
+
+    prog.phases.forEach(ph => {
+      (ph.weeks || []).forEach(wk => {
+        delete wk.closed;
+        delete wk.closedAt;
+        delete wk.weekMondayIso;
+      });
+    });
+    if (prog.phases[0] && prog.phases[0].weeks && prog.phases[0].weeks[0]) {
+      prog.phases[0].weeks[0].weekMondayIso = anchor.week1MondayIso;
+    }
+    return prog;
+  };
+
+  window.getProgramDayCalendarState = function(prog, wk, d, isWkCurrent, isWkClosed, refDate) {
+    const now = refDate instanceof Date ? refDate : new Date();
+    const todayIso = window.getLocalDateIso(now);
+    const dayOrder = window.getWeekdayOrderMon0(d && d.dayName);
+    const wkMonday = (wk && wk.weekMondayIso) || (prog && prog.activeWeekMondayIso) || window.getLocalMondayIso(now);
+    const dayDateIso = (dayOrder >= 0 && dayOrder <= 6) ? addDaysIso(wkMonday, dayOrder) : todayIso;
+    const startIso = (prog && prog.startDateIso) || null;
+
+    // A day BEFORE the program's first scheduled training day is NEVER pending and NEVER "Hoje"
+    if (startIso && dayDateIso < startIso) {
+      return { isToday: false, isPending: false, dayDateIso };
+    }
+    // Future week (e.g. created Sunday, Week 1 starts Monday): nothing is Today or Pending yet
+    if (wkMonday > window.getLocalMondayIso(now)) {
+      return { isToday: false, isPending: false, dayDateIso };
+    }
+    const isToday = Boolean(isWkCurrent) && (dayDateIso === todayIso);
+    const isPending = Boolean(isWkClosed)
+      ? (!startIso || dayDateIso >= startIso)
+      : (Boolean(isWkCurrent) && dayDateIso < todayIso);
+    return { isToday, isPending, dayDateIso };
+  };
+
+  function inferOwnWeekMondayFromSessions(phaseIdx, weekNum, prog) {
+    if (!APP_STATE || !Array.isArray(APP_STATE.sessions)) return null;
+    // CRITICAL: If this program has 0 completedDays, NEVER read old sessions from a previous program!
+    if (!prog || !Array.isArray(prog.completedDays) || prog.completedDays.length === 0) return null;
+    const prefix = `prog_${phaseIdx}_${weekNum}_`;
+    const minCreatedMs = prog.createdAt ? new Date(prog.createdAt).getTime() : 0;
+    const matches = APP_STATE.sessions
+      .filter(s => {
+        if (!s || s.status !== 'completed' || typeof s.workoutId !== 'string' || !s.workoutId.startsWith(prefix)) return false;
+        const dtMs = new Date(s.finishedAt || s.startedAt || 0).getTime();
+        if (isNaN(dtMs)) return false;
+        if (minCreatedMs > 0 && dtMs < minCreatedMs) return false;
+        return true;
+      })
+      .map(s => new Date(s.finishedAt || s.startedAt))
+      .sort((a, b) => a - b);
+    if (!matches.length) return null;
+    return window.getLocalMondayIso(matches[0]);
+  }
+
+  function advanceToNextWeekV50(prog, newMondayIso) {
+    const pIdx = Number(prog.activePhaseIndex) || 0;
+    const phase = prog.phases && prog.phases[pIdx];
+    if (!phase || !Array.isArray(phase.weeks) || !phase.weeks.length) return false;
+    const curWkNum = Number(prog.currentWeekNumber) || 1;
+    const curIdx = phase.weeks.findIndex(w => w.weekNumber === curWkNum);
+    if (curIdx >= 0 && curIdx < phase.weeks.length - 1) {
+      const nextWk = phase.weeks[curIdx + 1];
+      prog.currentWeekNumber = nextWk.weekNumber;
+      prog.expandedWeek = nextWk.weekNumber;
+      nextWk.weekMondayIso = newMondayIso;
+      prog.activeWeekMondayIso = newMondayIso;
+      return true;
+    }
+    if (pIdx < prog.phases.length - 1) {
+      prog.activePhaseIndex = pIdx + 1;
+      const nextPhase = prog.phases[pIdx + 1];
+      const firstWk = nextPhase && nextPhase.weeks && nextPhase.weeks[0];
+      if (firstWk) {
+        prog.currentWeekNumber = firstWk.weekNumber;
+        prog.expandedWeek = firstWk.weekNumber;
+        firstWk.weekMondayIso = newMondayIso;
+        prog.activeWeekMondayIso = newMondayIso;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Override syncPeriodizedWeekRollover with v50 fresh-plan protection & auto-repair!
+  window.syncPeriodizedWeekRollover = function(prog, fromJustFinished, refDate) {
+    if (!prog || !Array.isArray(prog.phases) || !prog.phases.length) return false;
+    const now = refDate instanceof Date ? refDate : new Date();
+    const todayMonday = window.getLocalMondayIso(now);
+    const isSundayToday = (now.getDay() === 0);
+    let changed = false;
+
+    const completedArr = Array.isArray(prog.completedDays) ? prog.completedDays : [];
+    const wk1 = prog.phases[0] && prog.phases[0].weeks && prog.phases[0].weeks[0];
+
+    // AUTO-REPAIR / FRESH PLAN INIT:
+    // 1. Newly generated plan (0 completedDays and !_v50AnchorReady) OR broken v49 state (0 completedDays + wk1.closed)
+    if (completedArr.length === 0 && (!prog._v50AnchorReady || (wk1 && wk1.closed))) {
+      const baseDate = prog.generatedAt ? new Date(prog.generatedAt) : now;
+      const validRef = !isNaN(baseDate.getTime()) ? baseDate : now;
+      window.resetProgramScheduleFresh(prog, validRef);
+      changed = true;
+    }
+
+    const pIdx = Number(prog.activePhaseIndex) || 0;
+    const phase = prog.phases[pIdx];
+    if (!phase || !Array.isArray(phase.weeks) || !phase.weeks.length) return changed;
+
+    if (!prog.currentWeekNumber) {
+      prog.currentWeekNumber = Number(prog.expandedWeek) || phase.weeks[0].weekNumber || 1;
+      changed = true;
+    }
+
+    let curWk = phase.weeks.find(w => w.weekNumber === prog.currentWeekNumber) || phase.weeks[0];
+    if (!curWk) return changed;
+
+    if (!curWk.weekMondayIso) {
+      const inferred = inferOwnWeekMondayFromSessions(pIdx, curWk.weekNumber, prog);
+      if (inferred) {
+        curWk.weekMondayIso = inferred;
+      } else {
+        const anchor = window.computeProgramStartAnchor(prog.selectedDays, now);
+        curWk.weekMondayIso = anchor.week1MondayIso;
+        if (!prog.startDateIso) prog.startDateIso = anchor.startDateIso;
+      }
+      prog.activeWeekMondayIso = curWk.weekMondayIso;
+      changed = true;
+    }
+
+    const completedSet = new Set(completedArr);
+
+    // Case 1: Calendar rollover — Sunday of curWk already passed (todayMonday > curWk.weekMondayIso)
+    if (todayMonday > curWk.weekMondayIso && !curWk.closed) {
+      curWk.closed = true;
+      curWk.closedAt = now.toISOString();
+      advanceToNextWeekV50(prog, todayMonday);
+      changed = true;
+    } else if (isSundayToday && !curWk.closed && curWk.weekMondayIso === todayMonday) {
+      // Case 2: Sunday workout completed on Sunday -> close week & advance to next week starting next Monday
+      const sunIdx = (curWk.days || []).findIndex(d => window.getWeekdayOrderMon0(d.dayName) === 6);
+      if (sunIdx !== -1 && completedSet.has(`${pIdx + 1}-${curWk.weekNumber}-${sunIdx}`)) {
+        curWk.closed = true;
+        curWk.closedAt = now.toISOString();
+        advanceToNextWeekV50(prog, addDaysIso(todayMonday, 7));
+        changed = true;
+        if (fromJustFinished && typeof showToast === 'function') {
+          showToast(`Semana ${curWk.weekNumber} concluída! Avançamos automaticamente para a Semana ${prog.currentWeekNumber}.`, 'success');
+        }
+      }
+    }
+
+    if (changed && typeof markDirty === 'function') {
+      markDirty();
+    }
+    return changed;
+  };
+
+  // Also ensure Home shortcut respects future startDateIso (e.g. created on Sunday -> starts Monday!)
+  const _prevRenderHomeTodayV50 = window.renderHomeTodayShortcutCard;
+  if (typeof _prevRenderHomeTodayV50 === 'function') {
+    window.renderHomeTodayShortcutCard = function(active, nextPlan, accentGrad) {
+      const prog = (APP_STATE && APP_STATE.periodizedProgram && Array.isArray(APP_STATE.periodizedProgram.phases) && APP_STATE.periodizedProgram.phases.length)
+        ? APP_STATE.periodizedProgram
+        : null;
+      if (!active && prog) {
+        window.syncPeriodizedWeekRollover(prog, false);
+        const todayIso = window.getLocalDateIso(new Date());
+        if (prog.startDateIso && todayIso < prog.startDateIso) {
+          const pIdx = Number(prog.activePhaseIndex) || 0;
+          const phase = prog.phases[pIdx];
+          const wk1 = phase && phase.weeks && phase.weeks[0];
+          const firstDay = wk1 && wk1.days && wk1.days[0];
+          if (firstDay) {
+            return `
+              <section class="rounded-2xl bg-surface border border-accent/40 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div class="flex items-center flex-wrap gap-2 text-xs text-gray-400">
+                    <span class="font-extrabold uppercase text-accent">Plano Personalizado · Semana 1</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-accent/15 text-accent">Inicia em ${escapeHtml(firstDay.dayName)}</span>
+                  </div>
+                  <h3 class="text-lg font-extrabold text-white mt-1">${escapeHtml(firstDay.focus)}</h3>
+                  <p class="text-xs text-gray-400 mt-0.5">A contagem da Semana 1 começa automaticamente no seu próximo dia de treino (${escapeHtml(firstDay.dayName)}).</p>
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" onclick="openProgramDayDetail(${pIdx}, 1, 0)" class="px-4 py-3 rounded-xl bg-surfaceElevated border border-borderSubtle text-xs font-bold text-gray-200">Ver Ficha</button>
+                  <button type="button" onclick="startProgramDayWorkout(${pIdx}, 1, 0)" class="px-5 py-3 rounded-xl bg-gradient-to-r ${accentGrad} text-white font-extrabold text-sm flex items-center gap-1.5 shadow">
+                    <i data-lucide="play" class="w-4 h-4"></i> Adiantar
+                  </button>
+                </div>
+              </section>
+            `;
+          }
+        }
+      }
+      return _prevRenderHomeTodayV50.apply(this, arguments);
     };
   }
 })();
