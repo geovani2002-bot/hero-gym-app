@@ -9109,6 +9109,12 @@ window.renderShareCardCanvas = function() {
   const sex = (APP_STATE && APP_STATE.user && APP_STATE.user.sex) || 'male';
   drawCanvasMuscleMap(ctx, mapX, mapY, mapW, mapH, SHARE_STATE.primaryMuscles, SHARE_STATE.secondaryMuscles, sex);
 
+  ctx.font = '600 18px Inter, system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText('@Logiqualizando® - Hero GYM APP', cardX + cardW / 2, cardY + cardH - 14);
+
   ctx.restore();
 };
 
@@ -9621,7 +9627,7 @@ window.nativeSharePNG = function() {
     ctx.fillText(userName, W / 2, 1215);
     ctx.fillStyle = '#64748B';
     ctx.font = '600 24px Inter, sans-serif';
-    ctx.fillText(new Date().toLocaleDateString('pt-BR') + ' · HERO GYM APP', W / 2, 1258);
+    ctx.fillText('@Logiqualizando® - Hero GYM APP', W / 2, 1258);
   }
 
   window.rerollAchievementCaption = function() {
@@ -14418,6 +14424,1040 @@ window.TIME_RPE_FEELINGS = [
     }
     return true;
   };
+})();
+</script>
+<script>
+// === HERO GYM v54: Annual Retrospective (Unlocks every Dec 20) ===
+(function() {
+  const MONTH_NAMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const WEEKDAY_NAMES = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+
+  function getSessionDateObj(s) {
+    if (!s) return null;
+    if (s.date && /^\d{4}-\d{2}-\d{2}$/.test(String(s.date))) {
+      const p = String(s.date).split('-').map(Number);
+      return new Date(p[0], p[1] - 1, p[2], 12, 0, 0, 0);
+    }
+    const d = new Date(s.finishedAt || s.startedAt || 0);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function toIsoLocal(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  window.getRetrospectiveAvailability = function(refDate) {
+    const now = refDate instanceof Date ? refDate : new Date();
+    const curYear = now.getFullYear();
+    const curMonth = now.getMonth(); // 0-indexed: 11 = December
+    const curDay = now.getDate();
+    const isUnlockedWindow = (curMonth === 11 && curDay >= 20);
+
+    const todayNoon = new Date(curYear, curMonth, curDay, 12, 0, 0, 0);
+    const unlockDate = new Date(curYear, 11, 20, 12, 0, 0, 0);
+    const daysLeft = isUnlockedWindow
+      ? 0
+      : Math.max(1, Math.ceil((unlockDate.getTime() - todayNoon.getTime()) / 86400000));
+
+    // Past years (< curYear) that have at least 1 completed workout are always reviewable!
+    const pastYearsSet = new Set();
+    const sessList = (APP_STATE && Array.isArray(APP_STATE.sessions)) ? APP_STATE.sessions : [];
+    sessList.forEach(s => {
+      if (!s || s.status !== 'completed') return;
+      const dt = getSessionDateObj(s);
+      if (dt && dt.getFullYear() < curYear) pastYearsSet.add(dt.getFullYear());
+    });
+    const availablePastYears = Array.from(pastYearsSet).sort((a, b) => b - a);
+    const allUnlockedYears = isUnlockedWindow ? [curYear, ...availablePastYears] : availablePastYears;
+
+    return {
+      isUnlockedWindow,
+      year: curYear,
+      targetUnlockLabel: `20/12/${curYear}`,
+      daysLeft,
+      availablePastYears,
+      allUnlockedYears
+    };
+  };
+
+  window.computeAnnualRetrospective = function(targetYear) {
+    const yr = Number(targetYear) || new Date().getFullYear();
+    const allCompleted = ((APP_STATE && Array.isArray(APP_STATE.sessions)) ? APP_STATE.sessions : [])
+      .filter(s => s && s.status === 'completed');
+
+    const yearSessions = allCompleted.filter(s => {
+      const dt = getSessionDateObj(s);
+      return dt && dt.getFullYear() === yr;
+    });
+
+    let totalSeconds = 0;
+    let totalTonnage = 0;
+    let totalSets = 0;
+    let cardioMinutes = 0;
+    let cardioSessions = 0;
+    let biggestWorkout = null;
+
+    const monthCounts = {};
+    const weekdayCounts = {};
+    const exCounts = {};
+    const muscleCounts = {};
+    const activeDayIsos = new Set();
+    const prSetInYear = new Set();
+
+    // Estimate year PRs by tracking running max weight per exercise chronologically across completed sessions
+    const sortedAll = [...allCompleted].sort((a, b) => {
+      const da = getSessionDateObj(a);
+      const db = getSessionDateObj(b);
+      return (da ? da.getTime() : 0) - (db ? db.getTime() : 0);
+    });
+    const runningMaxW = {};
+    sortedAll.forEach(s => {
+      const dt = getSessionDateObj(s);
+      const isTarget = dt && dt.getFullYear() === yr;
+      (s.exercises || []).forEach(ex => {
+        const metaPr = typeof getExerciseById === 'function' ? getExerciseById(ex.exerciseId) : null;
+        const nmPr = String((metaPr && metaPr.name) || ex.name || '').toLowerCase();
+        if ((metaPr && metaPr.primaryMuscle === 'Cardio') || nmPr.includes('esteira') || nmPr.includes('bike') || nmPr.includes('spinning')) return;
+        const done = (ex.sets || []).filter(st => st.completed);
+        if (!done.length) return;
+        const maxW = Math.max(...done.map(st => Number(st.weight) || 0));
+        if (maxW > 0) {
+          const prev = runningMaxW[ex.exerciseId] || 0;
+          if (maxW > prev) {
+            if (isTarget && prev > 0) prSetInYear.add(ex.exerciseId);
+            runningMaxW[ex.exerciseId] = maxW;
+          }
+        }
+      });
+    });
+
+    yearSessions.forEach(s => {
+      const dt = getSessionDateObj(s);
+      if (dt) {
+        activeDayIsos.add(toIsoLocal(dt));
+        const mKey = dt.getMonth();
+        const wKey = dt.getDay();
+        monthCounts[mKey] = (monthCounts[mKey] || 0) + 1;
+        weekdayCounts[wKey] = (weekdayCounts[wKey] || 0) + 1;
+      }
+
+      const durSec = Math.max(0, Number(s.durationSeconds) || 0);
+      totalSeconds += durSec;
+
+      let sessVol = 0;
+      let hasCardio = false;
+      (s.exercises || []).forEach(ex => {
+        const meta = typeof getExerciseById === 'function' ? getExerciseById(ex.exerciseId) : null;
+        const exName = (meta && meta.name) || ex.name || 'Exercício';
+        const muscle = (meta && meta.primaryMuscle) || 'Geral';
+        const done = (ex.sets || []).filter(st => st.completed);
+        if (!done.length) return;
+
+        exCounts[exName] = (exCounts[exName] || 0) + done.length;
+        muscleCounts[muscle] = (muscleCounts[muscle] || 0) + done.length;
+        totalSets += done.length;
+
+        const isCardio = muscle === 'Cardio' || exName.toLowerCase().includes('esteira') || exName.toLowerCase().includes('bike') || exName.toLowerCase().includes('spinning');
+        if (isCardio) {
+          hasCardio = true;
+          done.forEach(st => { cardioMinutes += Math.max(0, Number(st.reps) || 0); });
+        } else {
+          done.forEach(st => {
+            sessVol += Math.max(0, Number(st.weight) || 0) * Math.max(0, Number(st.reps) || 0);
+          });
+        }
+      });
+
+      if (hasCardio) cardioSessions += 1;
+      totalTonnage += sessVol;
+      if (!biggestWorkout || sessVol > biggestWorkout.volume) {
+        biggestWorkout = {
+          name: s.workoutName || 'Treino',
+          volume: Math.round(sessVol),
+          dateLabel: dt ? dt.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }) : ''
+        };
+      }
+    });
+
+    // Longest streak of consecutive active days in this year
+    const sortedIsos = Array.from(activeDayIsos).sort();
+    let bestStreak = sortedIsos.length ? 1 : 0;
+    let curStreak = sortedIsos.length ? 1 : 0;
+    for (let i = 1; i < sortedIsos.length; i++) {
+      const p1 = sortedIsos[i - 1].split('-').map(Number);
+      const p2 = sortedIsos[i].split('-').map(Number);
+      const d1 = new Date(p1[0], p1[1] - 1, p1[2], 12, 0, 0);
+      const d2 = new Date(p2[0], p2[1] - 1, p2[2], 12, 0, 0);
+      const diff = Math.round((d2 - d1) / 86400000);
+      if (diff === 1) {
+        curStreak += 1;
+        if (curStreak > bestStreak) bestStreak = curStreak;
+      } else {
+        curStreak = 1;
+      }
+    }
+
+    const pickTop = (obj, limit) => Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, limit);
+    const bestMonthEntry = pickTop(monthCounts, 1)[0];
+    const bestWeekdayEntry = pickTop(weekdayCounts, 1)[0];
+    const topExercises = pickTop(exCounts, 3).map(([name, sets]) => ({ name, sets }));
+    const topMuscles = pickTop(muscleCounts, 3).map(([name, sets]) => ({ name, sets }));
+
+    const waterDaysInYear = ((APP_STATE && APP_STATE.gamification && Array.isArray(APP_STATE.gamification.waterGoalDays))
+      ? APP_STATE.gamification.waterGoalDays : []).filter(d => String(d).startsWith(String(yr) + '-')).length;
+
+    const totalWorkouts = yearSessions.length;
+    const totalHours = totalSeconds / 3600;
+    const tonRounded = Math.round(totalTonnage);
+    const isFem = APP_STATE && APP_STATE.user && APP_STATE.user.sex === 'female';
+
+    // Honorary title of the year
+    let honorTitle = 'Forja em Construção';
+    if (totalWorkouts >= 150) honorTitle = isFem ? 'Lenda Suprema de Ferro' : 'Lenda Suprema de Ferro';
+    else if (totalWorkouts >= 80 && tonRounded >= 50000) honorTitle = isFem ? 'Titã da Força' : 'Titã da Força';
+    else if (bestStreak >= 14) honorTitle = 'Máquina de Consistência';
+    else if (cardioSessions >= 25 && cardioSessions >= totalWorkouts * 0.4) honorTitle = isFem ? 'Rainha do Cardio' : 'Rei do Cardio';
+    else if (totalWorkouts >= 40) honorTitle = 'Guerreiro Imparável';
+    else if (totalWorkouts >= 10) honorTitle = 'Ritmo de Evolução';
+
+    const unlockedBadges = (APP_STATE && APP_STATE.gamification && Array.isArray(APP_STATE.gamification.unlockedBadges))
+      ? APP_STATE.gamification.unlockedBadges.length : 0;
+    const curXp = (APP_STATE && APP_STATE.gamification && Number(APP_STATE.gamification.xp)) || 0;
+    const userName = (APP_STATE && APP_STATE.user && APP_STATE.user.name) || 'Atleta HERO GYM';
+
+    return {
+      year: yr,
+      userName,
+      honorTitle,
+      totalWorkouts,
+      activeDays: activeDayIsos.size,
+      totalSeconds,
+      totalMinutes: Math.round(totalSeconds / 60),
+      totalHoursLabel: totalHours >= 1 ? `${Math.floor(totalHours)}h ${Math.round((totalSeconds % 3600) / 60)}min` : `${Math.round(totalSeconds / 60)} min`,
+      bestStreak,
+      bestMonth: bestMonthEntry ? `${MONTH_NAMES[Number(bestMonthEntry[0])]} (${bestMonthEntry[1]} treinos)` : '—',
+      bestWeekday: bestWeekdayEntry ? `${WEEKDAY_NAMES[Number(bestWeekdayEntry[0])]} (${bestWeekdayEntry[1]}x)` : '—',
+      totalTonnage: tonRounded,
+      tonnageTonsLabel: tonRounded >= 1000 ? `${(tonRounded / 1000).toFixed(1).replace('.', ',')} t` : `${tonRounded.toLocaleString('pt-BR')} kg`,
+      totalSets,
+      prCount: prSetInYear.size,
+      biggestWorkout: biggestWorkout && biggestWorkout.volume > 0 ? biggestWorkout : null,
+      topExercises,
+      topMuscles,
+      cardioSessions,
+      cardioMinutes: Math.round(cardioMinutes),
+      waterDaysInYear,
+      unlockedBadges,
+      curXp
+    };
+  };
+
+  window.renderRetrospectiveCardHtml = function(compactHomeOnly) {
+    const avail = window.getRetrospectiveAvailability();
+    if (compactHomeOnly && !avail.isUnlockedWindow) return '';
+
+    if (avail.isUnlockedWindow) {
+      const stats = window.computeAnnualRetrospective(avail.year);
+      return `
+        <section class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-surface via-surface to-bgSecondary border border-accent/55 p-4 sm:p-5 shadow-lg">
+          <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent/20 text-accent border border-accent/35">🎉 Liberada · 20/12</span>
+                <span class="text-[10px] font-bold text-amber-300">Retrospectiva Anual</span>
+              </div>
+              <h3 class="text-base sm:text-lg font-extrabold text-white">Sua Retrospectiva ${avail.year} chegou!</h3>
+              <p class="text-xs text-gray-300">${stats.totalWorkouts} treinos · ${stats.tonnageTonsLabel} · ${stats.totalHoursLabel} — título do ano: <strong class="text-accent">${escapeHtml(stats.honorTitle)}</strong></p>
+            </div>
+            <button type="button" onclick="openAnnualRetrospectiveModal(${avail.year}, 0)" class="shrink-0 px-4 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow transition">
+              ✨ Abrir Retrospectiva
+            </button>
+          </div>
+        </section>
+      `;
+    }
+
+    // Locked state (01/01 to 19/12) shown inside Progresso tab
+    return `
+      <section class="rounded-2xl bg-surface border border-borderSubtle p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-bgSecondary text-gray-300 border border-borderSubtle">🔒 Libera em ${avail.targetUnlockLabel}</span>
+            <span class="text-[10px] font-bold text-accent">Retrospectiva Anual</span>
+          </div>
+          <h3 class="text-sm sm:text-base font-extrabold text-white">Retrospectiva HERO GYM ${avail.year}</h3>
+          <p class="text-xs text-gray-400">Faltam <strong class="text-white font-mono">${avail.daysLeft} ${avail.daysLeft === 1 ? 'dia' : 'dias'}</strong> para liberar o seu resumo completo do ano com card para compartilhar.</p>
+        </div>
+        ${avail.availablePastYears.length ? `
+          <div class="flex flex-wrap gap-1.5 shrink-0">
+            ${avail.availablePastYears.slice(0, 3).map(y => `
+              <button type="button" onclick="openAnnualRetrospectiveModal(${y}, 0)" class="px-3 py-2 rounded-xl bg-bgSecondary hover:bg-surfaceElevated border border-accent/40 text-xs font-bold text-accent transition">Ver ${y}</button>
+            `).join('')}
+          </div>
+        ` : `<span class="text-xs font-mono font-bold text-gray-500 shrink-0">20/12/${avail.year}</span>`}
+      </section>
+    `;
+  };
+
+  window.openAnnualRetrospectiveModal = function(year, slideIdx) {
+    const avail = window.getRetrospectiveAvailability();
+    const yr = Number(year) || avail.year;
+    const isTargetLocked = (yr === avail.year && !avail.isUnlockedWindow);
+    if (isTargetLocked) {
+      if (typeof showToast === 'function') showToast(`A Retrospectiva ${yr} será liberada em 20/12/${yr} (faltam ${avail.daysLeft} dias)!`, 'info');
+      return;
+    }
+
+    const s = window.computeAnnualRetrospective(yr);
+    const totalSlides = 6;
+    const curSlide = Math.max(0, Math.min(totalSlides - 1, Number(slideIdx) || 0));
+
+    const maxExSets = s.topExercises.length ? Math.max(...s.topExercises.map(x => x.sets), 1) : 1;
+    const maxMusSets = s.topMuscles.length ? Math.max(...s.topMuscles.map(x => x.sets), 1) : 1;
+
+    const tipNextYr = window.buildRetroMotivationalTip(s);
+    const slideComments = [
+      `Um resumo rápido e direto de tudo o que você construiu em ${s.year}. Use as bolinhas abaixo para explorar cada bloco.`,
+      s.totalWorkouts >= 100
+        ? `Ritmo de atleta! ${s.bestMonth} foi seu mês mais forte e sua maior sequência bateu ${s.bestStreak} dias.`
+        : `Cada treino registrado conta! Em ${s.year}, ${s.bestMonth} foi quando você mais apareceu.`,
+      s.totalTonnage > 0
+        ? `${s.tonnageTonsLabel} somados só de ferro! E só exercícios de força entram nos seus PRs (cardio fica separado).`
+        : `Assim que registrar suas cargas, você acompanha aqui o total de toneladas levantadas no ano.`,
+      s.topExercises && s.topExercises[0]
+        ? `${s.topExercises[0].name} foi seu exercício favorito — consistência que constrói resultado de verdade.`
+        : `Continue treinando para revelar aqui seus exercícios e grupos musculares favoritos.`,
+      (Number(s.cardioMinutes) || 0) > 0
+        ? `Seu cardio somou ${s.cardioHoursLabel || (s.cardioMinutes + ' min')} e ajudou na saúde do coração e na recuperação.`
+        : `Dica amigável: até caminhadas ou giros leves na bike contam para melhorar seu fôlego.`,
+      tipNextYr
+    ];
+
+    const slidesHtml = [
+      // Slide 0: Cover
+      `
+        <div class="text-center py-6 space-y-4">
+          <span class="inline-block px-3 py-1 rounded-full bg-accent/15 border border-accent/40 text-[11px] font-extrabold uppercase tracking-wider text-accent">Retrospectiva Anual · ${s.year}</span>
+          <h2 class="text-3xl sm:text-4xl font-extrabold text-white leading-tight">Seu Ano na<br><span class="text-accent">HERO GYM</span></h2>
+          <p class="text-sm text-gray-300 max-w-sm mx-auto">Olá, <strong class="text-white">${escapeHtml(s.userName)}</strong>! Veja tudo o que você construiu durante ${s.year}.</p>
+          <div class="inline-flex items-center gap-3 px-5 py-3 rounded-2xl bg-bgSecondary border border-borderSubtle mt-2">
+            <div class="text-left">
+              <p class="text-[10px] uppercase font-bold text-gray-400">Título do Ano</p>
+              <p class="text-base font-extrabold text-amber-300">🏆 ${escapeHtml(s.honorTitle)}</p>
+            </div>
+          </div>
+          ${s.totalWorkouts === 0 ? `<p class="text-xs text-amber-300/90 pt-2">Você ainda não registrou treinos concluídos em ${s.year}. Conclua seu primeiro treino para preencher seu resumo!</p>` : ''}
+        </div>
+      `,
+      // Slide 1: Consistency & Time
+      `
+        <div class="py-3 space-y-4">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-accent">02 · Consistência & Tempo</p>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="p-4 rounded-2xl bg-bgSecondary border border-borderSubtle">
+              <p class="text-[10px] font-bold uppercase text-gray-400">Treinos Concluídos</p>
+              <p class="text-3xl font-extrabold font-mono text-white mt-1">${s.totalWorkouts}</p>
+              <p class="text-[11px] text-gray-400 mt-0.5">${s.activeDays} dias ativos</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-bgSecondary border border-borderSubtle">
+              <p class="text-[10px] font-bold uppercase text-gray-400">Tempo Total</p>
+              <p class="text-2xl font-extrabold font-mono text-accent mt-1">${escapeHtml(s.totalHoursLabel)}</p>
+              <p class="text-[11px] text-gray-400 mt-0.5">dedicados à evolução</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-bgSecondary border border-borderSubtle">
+              <p class="text-[10px] font-bold uppercase text-gray-400">Melhor Sequência</p>
+              <p class="text-2xl font-extrabold font-mono text-emerald-400 mt-1">${s.bestStreak} dias</p>
+              <p class="text-[11px] text-gray-400 mt-0.5">seguidos treinando</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-bgSecondary border border-borderSubtle">
+              <p class="text-[10px] font-bold uppercase text-gray-400">Dia Favorito</p>
+              <p class="text-base font-extrabold text-white mt-1 leading-snug">${escapeHtml(s.bestWeekday)}</p>
+            </div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-accent/10 border border-accent/35 text-xs text-gray-200">
+            <strong class="text-accent">Mês mais forte:</strong> ${escapeHtml(s.bestMonth)}
+          </div>
+        </div>
+      `,
+      // Slide 2: Volume & Strength
+      `
+        <div class="py-3 space-y-4">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-accent">03 · Volume & Força</p>
+          <div class="p-5 rounded-2xl bg-bgSecondary border border-accent/40 text-center">
+            <p class="text-[11px] font-bold uppercase text-gray-400">Carga Total Levantada em ${s.year}</p>
+            <p class="text-4xl font-extrabold font-mono text-white mt-1">${escapeHtml(s.tonnageTonsLabel)}</p>
+            <p class="text-xs text-accent mt-1">${s.totalTonnage.toLocaleString('pt-BR')} kg somados em ${s.totalSets.toLocaleString('pt-BR')} séries</p>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="p-3.5 rounded-2xl bg-bgSecondary border border-borderSubtle">
+              <p class="text-[10px] font-bold uppercase text-gray-400">Recordes (PRs)</p>
+              <p class="text-2xl font-extrabold font-mono text-amber-300 mt-1">👑 ${s.prCount}</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-bgSecondary border border-borderSubtle">
+              <p class="text-[10px] font-bold uppercase text-gray-400">Maior Treino</p>
+              <p class="text-sm font-extrabold text-white mt-1 truncate">${s.biggestWorkout ? escapeHtml(s.biggestWorkout.volume.toLocaleString('pt-BR') + ' kg') : '—'}</p>
+              <p class="text-[10px] text-gray-400 truncate">${s.biggestWorkout ? escapeHtml(s.biggestWorkout.name + ' · ' + s.biggestWorkout.dateLabel) : ''}</p>
+            </div>
+          </div>
+        </div>
+      `,
+      // Slide 3: Top Exercises & Muscles
+      `
+        <div class="py-3 space-y-4">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-accent">04 · Favoritos do Ano</p>
+          <div class="space-y-2.5">
+            <p class="text-xs font-bold text-white">Top 3 Exercícios</p>
+            ${s.topExercises.length ? s.topExercises.map((item, i) => `
+              <div class="space-y-1">
+                <div class="flex justify-between text-xs"><span class="text-gray-200 font-semibold truncate">${i + 1}. ${escapeHtml(item.name)}</span><span class="font-mono text-accent shrink-0 ml-2">${item.sets} séries</span></div>
+                <div class="w-full h-2 rounded-full bg-bgPrimary overflow-hidden"><div class="h-full rounded-full bg-accent" style="width:${Math.round((item.sets / maxExSets) * 100)}%"></div></div>
+              </div>
+            `).join('') : '<p class="text-xs text-gray-400">Sem exercícios registrados ainda.</p>'}
+          </div>
+          <div class="space-y-2.5 pt-2 border-t border-white/10">
+            <p class="text-xs font-bold text-white">Top 3 Grupos Musculares</p>
+            ${s.topMuscles.length ? s.topMuscles.map((item, i) => `
+              <div class="space-y-1">
+                <div class="flex justify-between text-xs"><span class="text-gray-200 font-semibold">${i + 1}. ${escapeHtml(item.name)}</span><span class="font-mono text-emerald-400">${item.sets} séries</span></div>
+                <div class="w-full h-2 rounded-full bg-bgPrimary overflow-hidden"><div class="h-full rounded-full bg-emerald-400" style="width:${Math.round((item.sets / maxMusSets) * 100)}%"></div></div>
+              </div>
+            `).join('') : '<p class="text-xs text-gray-400">Sem grupos registrados ainda.</p>'}
+          </div>
+        </div>
+      `,
+      // Slide 4: Cardio & Habits
+      `
+        <div class="py-3 space-y-4">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-accent">05 · Cardio & Hábitos</p>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="p-4 rounded-2xl bg-bgSecondary border border-borderSubtle">
+              <p class="text-[10px] font-bold uppercase text-gray-400">Sessões de Cardio</p>
+              <p class="text-3xl font-extrabold font-mono text-white mt-1">${s.cardioSessions}</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-bgSecondary border border-borderSubtle">
+              <p class="text-[10px] font-bold uppercase text-gray-400">Minutos de Cardio</p>
+              <p class="text-3xl font-extrabold font-mono text-accent mt-1">${s.cardioMinutes}</p>
+            </div>
+          </div>
+          <div class="p-4 rounded-2xl bg-bgSecondary border border-emerald-500/35 flex items-center justify-between">
+            <div>
+              <p class="text-[10px] font-bold uppercase text-emerald-400">Hidratação</p>
+              <p class="text-sm font-extrabold text-white mt-0.5">Metas de água batidas em ${s.year}</p>
+            </div>
+            <span class="text-2xl font-extrabold font-mono text-emerald-400">💧 ${s.waterDaysInYear}</span>
+          </div>
+        </div>
+      `,
+      // Slide 5: Final Summary + Share PNG
+      `
+        <div class="py-3 space-y-4 text-center">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-accent">06 · Resumo Final ${s.year}</p>
+          <h3 class="text-2xl font-extrabold text-white">🏆 ${escapeHtml(s.honorTitle)}</h3>
+          <div class="grid grid-cols-2 gap-2.5 text-left">
+            <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle"><p class="text-[10px] text-gray-400">Treinos</p><p class="text-lg font-extrabold font-mono text-white">${s.totalWorkouts}</p></div>
+            <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle"><p class="text-[10px] text-gray-400">Volume</p><p class="text-lg font-extrabold font-mono text-accent">${escapeHtml(s.tonnageTonsLabel)}</p></div>
+            <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle"><p class="text-[10px] text-gray-400">Tempo</p><p class="text-lg font-extrabold font-mono text-white">${escapeHtml(s.totalHoursLabel)}</p></div>
+            <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle"><p class="text-[10px] text-gray-400">Conquistas</p><p class="text-lg font-extrabold font-mono text-amber-300">${s.unlockedBadges}/80</p></div>
+          </div>
+          <button type="button" onclick="openShareRetrospectiveModal(${s.year})" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-gray-950 font-extrabold text-sm shadow-lg hover:opacity-95 transition flex items-center justify-center gap-2">
+            📤 Compartilhar Card (Instagram / WhatsApp)
+          </button>
+        </div>
+      `
+    ];
+
+    const yearPills = avail.allUnlockedYears.length > 1 ? `
+      <div class="flex gap-1.5 mb-2">
+        ${avail.allUnlockedYears.map(y => `
+          <button type="button" onclick="openAnnualRetrospectiveModal(${y}, 0)" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${y === yr ? 'bg-accent/20 border-accent text-accent' : 'bg-bgSecondary border-borderSubtle text-gray-400'}">${y}</button>
+        `).join('')}
+      </div>
+    ` : '';
+
+    openModal(`
+      <div class="space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-extrabold text-white">Retrospectiva ${s.year}</span>
+            <span class="text-[10px] font-mono text-gray-400">${curSlide + 1}/${totalSlides}</span>
+          </div>
+          <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+
+        ${yearPills}
+
+        <div class="min-h-[260px] flex flex-col justify-center">
+          ${slidesHtml[curSlide]}
+          <div class="mt-3 px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] leading-relaxed text-gray-300 flex items-start gap-2">
+            <span class="shrink-0">💬</span>
+            <span>${escapeHtml(slideComments[curSlide] || '')}</span>
+          </div>
+        </div>
+
+        <!-- Circular dot indicators (bolinhas) to navigate smoothly between slides -->
+        <div class="flex items-center justify-center gap-2 pt-2">
+          ${Array.from({ length: totalSlides }).map((_, i) => `
+            <button type="button" aria-label="Slide ${i + 1}" onclick="openAnnualRetrospectiveModal(${s.year}, ${i})" class="rounded-full transition-all ${i === curSlide ? 'w-6 h-2.5 bg-accent shadow-sm' : 'w-2.5 h-2.5 bg-white/25 hover:bg-white/50'}"></button>
+          `).join('')}
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-3 border-t border-white/10">
+          <button type="button" onclick="openAnnualRetrospectiveModal(${s.year}, ${Math.max(0, curSlide - 1)})" ${curSlide === 0 ? 'disabled' : ''} class="px-4 py-2 rounded-xl bg-bgSecondary border border-borderSubtle text-xs font-bold text-white ${curSlide === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-surfaceElevated'}">← Anterior</button>
+          ${curSlide < totalSlides - 1
+            ? `<button type="button" onclick="openAnnualRetrospectiveModal(${s.year}, ${curSlide + 1})" class="px-5 py-2 rounded-xl bg-accent hover:bg-accentHover text-white text-xs font-extrabold shadow">Próximo →</button>`
+            : `<button type="button" onclick="closeModal()" class="px-5 py-2 rounded-xl bg-emerald-500 text-gray-950 text-xs font-extrabold">Concluir</button>`
+          }
+        </div>
+      </div>
+    `);
+  };
+
+  const HERO_RETRO_SHARE_CAPTIONS = [
+    (s) => `Retrospectiva ${s.year} no HERO GYM: ${s.totalWorkouts} treinos, ${s.tonnageTonsLabel} levantados e ${s.totalHoursLabel} de foco. Que venha o próximo ano! 💪🔥`,
+    (s) => `Missão cumprida em ${s.year}! ${s.bestStreak} dias de sequência máxima, ${s.prCount} recordes pessoais e título ${s.honorTitle}. 🏆`,
+    (s) => `Um ano inteiro registrado no HERO GYM: ${s.totalWorkouts} treinos concluídos e ${s.unlockedBadges}/80 conquistas desbloqueadas. Seguimos firmes! ⚡`,
+    (s) => `Fechando ${s.year} mais forte do que comecei: ${s.tonnageTonsLabel} de volume total e mês mais forte em ${s.bestMonth}. 🚀`
+  ];
+
+  window.RETRO_SHARE_STATE = window.RETRO_SHARE_STATE || {
+    year: new Date().getFullYear(),
+    format: '4:5',
+    bgMode: 'hero',
+    overlayAlpha: 0.48,
+    customBgImg: null,
+    caption: ''
+  };
+
+  function drawRetroRoundedRect(ctx, x, y, w, h, r) {
+    if (typeof drawRoundedRectPath === 'function') {
+      drawRoundedRectPath(ctx, x, y, w, h, r);
+      return;
+    }
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawRetroShieldBadge(ctx, W) {
+    const bx = W - 360, by = 48, bw = 312, bh = 68;
+    ctx.save();
+    drawRetroRoundedRect(ctx, bx, by, bw, bh, 20);
+    ctx.fillStyle = 'rgba(12, 16, 26, 0.85)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(249, 115, 22, 0.55)';
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(bx + 14, by + 10);
+    const sc = 48 / 64;
+    ctx.scale(sc, sc);
+    const sg = ctx.createLinearGradient(0, 0, 64, 64);
+    sg.addColorStop(0, '#FBBF24');
+    sg.addColorStop(0.5, '#F97316');
+    sg.addColorStop(1, '#C2410C');
+    ctx.beginPath();
+    ctx.moveTo(32, 7); ctx.lineTo(50, 14); ctx.lineTo(49, 34);
+    ctx.bezierCurveTo(48, 45, 41, 53, 32, 57);
+    ctx.closePath();
+    ctx.fillStyle = '#111622';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(32, 7); ctx.lineTo(14, 14); ctx.lineTo(15, 34);
+    ctx.bezierCurveTo(16, 45, 23, 53, 32, 57);
+    ctx.closePath();
+    ctx.fillStyle = sg;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(32, 6); ctx.lineTo(51, 13.5); ctx.lineTo(50, 34);
+    ctx.bezierCurveTo(49, 45.5, 41.5, 53.5, 32, 58);
+    ctx.bezierCurveTo(22.5, 53.5, 15, 45.5, 14, 34);
+    ctx.lineTo(13, 13.5); ctx.closePath();
+    ctx.strokeStyle = sg;
+    ctx.lineWidth = 3.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.fillStyle = sg;
+    ctx.strokeStyle = '#111622';
+    ctx.lineWidth = 1.4;
+    drawRetroRoundedRect(ctx, 17, 29.5, 30, 5, 2.5); ctx.fill(); ctx.stroke();
+    drawRetroRoundedRect(ctx, 10.5, 20, 6.5, 24, 2.5); ctx.fill(); ctx.stroke();
+    drawRetroRoundedRect(ctx, 5, 23.5, 5, 17, 2); ctx.fill(); ctx.stroke();
+    drawRetroRoundedRect(ctx, 1.5, 28.5, 3.5, 7, 1.4); ctx.fill(); ctx.stroke();
+    drawRetroRoundedRect(ctx, 47, 20, 6.5, 24, 2.5); ctx.fill(); ctx.stroke();
+    drawRetroRoundedRect(ctx, 54, 23.5, 5, 17, 2); ctx.fill(); ctx.stroke();
+    drawRetroRoundedRect(ctx, 59, 28.5, 3.5, 7, 1.4); ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    ctx.font = '800 30px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('HERO', bx + 70, by + 35);
+    ctx.fillStyle = '#F97316';
+    ctx.fillText('GYM', bx + 172, by + 35);
+    ctx.restore();
+  }
+
+  window.buildRetroMotivationalTip = function(s) {
+    const nextYr = (s.year || new Date().getFullYear()) + 1;
+    const workouts = Number(s.totalWorkouts) || 0;
+    const streak = Number(s.bestStreak) || 0;
+    const prs = Number(s.prCount) || 0;
+    const cardioMins = Number(s.cardioMinutes) || 0;
+    const waterDays = Number(s.waterDays) || 0;
+
+    if (workouts === 0) {
+      return `Cada grande jornada começa com o primeiro passo. Em ${nextYr}, comece leve e celebre cada treino!`;
+    }
+    if (workouts >= 150 && streak >= 14) {
+      return `Você voou em ${s.year}! Para ${nextYr}, mantenha esse ritmo e proteja seus dias de descanso e sono.`;
+    }
+    if (cardioMins > 0 && cardioMins < 180) {
+      return `Mandou bem na força! Em ${nextYr}, tente incluir mais 15–20 min de cardio na semana para turbinar seu fôlego.`;
+    }
+    if (cardioMins === 0 && workouts >= 20) {
+      return `Base de força incrível! Que tal em ${nextYr} testar 1 ou 2 sessões rápidas de cardio por semana?`;
+    }
+    if (streak > 0 && streak < 7) {
+      return `Você já criou o hábito! Em ${nextYr}, foque em dias fixos na semana para aumentar sua sequência com leveza.`;
+    }
+    if (waterDays > 0 && waterDays < 30) {
+      return `Ótima entrega nos treinos! Em ${nextYr}, leve a garrafinha com você — hidratação faz toda diferença.`;
+    }
+    if (prs >= 10) {
+      return `${prs} recordes batidos mostram sua evolução! Em ${nextYr}, siga progredindo com paciência e boa técnica.`;
+    }
+    return `Constância vence pressa! Em ${nextYr}, siga um treino de cada vez — cada esforço já conta a seu favor.`;
+  };
+
+  window.renderRetroShareCanvas = function(targetCanvas, overrideStats) {
+    const canvas = targetCanvas || document.getElementById('retro-share-canvas');
+    if (!canvas) return;
+    const st = window.RETRO_SHARE_STATE;
+    const s = overrideStats || window.computeAnnualRetrospective(st.year);
+    const W = 1080;
+    const H = st.format === '9:16' ? 1920 : st.format === '1:1' ? 1080 : 1350;
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    const bgImg = st.bgMode === 'custom' && st.customBgImg
+      ? st.customBgImg
+      : st.bgMode === 'hero'
+        ? document.getElementById('hero-gym-default-bg')
+        : null;
+
+    if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+      const imgRatio = bgImg.naturalWidth / bgImg.naturalHeight;
+      const canvasRatio = W / H;
+      let drawW, drawH, offsetX, offsetY;
+      if (imgRatio > canvasRatio) {
+        drawH = H;
+        drawW = H * imgRatio;
+        offsetX = (W - drawW) / 2;
+        offsetY = 0;
+      } else {
+        drawW = W;
+        drawH = W / imgRatio;
+        offsetX = 0;
+        offsetY = st.bgMode === 'hero' ? (H - drawH) * 0.25 : (H - drawH) / 2;
+      }
+      ctx.drawImage(bgImg, offsetX, offsetY, drawW, drawH);
+    } else {
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      if (st.bgMode === 'arena') {
+        grad.addColorStop(0, '#0F172A');
+        grad.addColorStop(0.5, '#1E1B4B');
+        grad.addColorStop(1, '#431407');
+      } else {
+        grad.addColorStop(0, '#090D16');
+        grad.addColorStop(1, '#18181B');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle glowing accent orbs for dark/arena modes
+      const glow = ctx.createRadialGradient(W * 0.85, H * 0.14, 10, W * 0.85, H * 0.14, 460);
+      glow.addColorStop(0, 'rgba(249, 115, 22, 0.22)');
+      glow.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    if (st.overlayAlpha > 0) {
+      ctx.fillStyle = `rgba(6, 8, 14, ${st.overlayAlpha})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Top-left retrospective pill
+    ctx.save();
+    drawRetroRoundedRect(ctx, 52, 48, 378, 68, 20);
+    ctx.fillStyle = 'rgba(12, 16, 26, 0.82)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.stroke();
+    ctx.font = '800 24px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FBBF24';
+    ctx.fillText(`RETROSPECTIVA ${s.year}`, 86, 83);
+    ctx.restore();
+
+    // Top-right HERO GYM shield badge (exact workout card style)
+    drawRetroShieldBadge(ctx, W);
+
+    // Main glassmorphic bottom card (exact workout card style)
+    const isSquare = st.format === '1:1';
+    const isStory = st.format === '9:16';
+    const margin = 52;
+    const cardW = W - margin * 2;
+    const cardH = isSquare ? 820 : isStory ? 915 : 855;
+    const cardX = margin;
+    const cardY = H - cardH - (isStory ? 68 : 48);
+
+    ctx.save();
+    drawRetroRoundedRect(ctx, cardX, cardY, cardW, cardH, 34);
+    const cardGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+    cardGrad.addColorStop(0, 'rgba(12, 16, 28, 0.94)');
+    cardGrad.addColorStop(1, 'rgba(8, 11, 20, 0.97)');
+    ctx.fillStyle = cardGrad;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+    ctx.shadowBlur = 40;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.stroke();
+
+    const pad = 46;
+    const innerW = cardW - pad * 2;
+
+    // Header: Athlete Name + Year split-color title
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = '800 50px Inter, system-ui, sans-serif';
+    const nameTxt = (s.userName || 'Atleta').trim() + ' ';
+    const yearTxt = String(s.year);
+    const maxNameW = innerW - ctx.measureText(yearTxt).width - 12;
+    let displayName = nameTxt;
+    while (ctx.measureText(displayName).width > maxNameW && displayName.length > 4) {
+      displayName = displayName.slice(0, -2) + '… ';
+    }
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(displayName, cardX + pad, cardY + pad + 40);
+    const dw = ctx.measureText(displayName).width;
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillText(yearTxt, cardX + pad + dw, cardY + pad + 40);
+
+    // Honor title badge row
+    ctx.font = '700 26px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillText(`🏆 ${s.honorTitle}  ·  ${s.bestMonth} foi seu auge`, cardX + pad, cardY + pad + 88);
+
+    // Divider line
+    const divY = cardY + pad + 114;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cardX + pad, divY);
+    ctx.lineTo(cardX + cardW - pad, divY);
+    ctx.stroke();
+
+    // 2x3 KPI grid matching workout card typography (#94A3B8 label + #FBBF24 mono value)
+    const kpis = [
+      { label: 'Treinos Concluídos', val: String(s.totalWorkouts), accent: true },
+      { label: 'Volume Total', val: s.tonnageTonsLabel, accent: false },
+      { label: 'Tempo Treinado', val: s.totalHoursLabel, accent: false },
+      { label: 'Melhor Sequência', val: `${s.bestStreak} dias`, accent: true },
+      { label: 'Recordes (PRs)', val: String(s.prCount), accent: false },
+      { label: 'Conquistas', val: `${s.unlockedBadges}/80`, accent: true }
+    ];
+    const gridTop = divY + 34;
+    const colGap = 24;
+    const rowGap = 22;
+    const cellW = (innerW - colGap) / 2;
+    const cellH = isSquare ? 124 : isStory ? 142 : 132;
+
+    kpis.forEach((k, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const kx = cardX + pad + col * (cellW + colGap);
+      const ky = gridTop + row * (cellH + rowGap);
+
+      drawRetroRoundedRect(ctx, kx, ky, cellW, cellH, 22);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = k.accent ? 'rgba(245, 158, 11, 0.35)' : 'rgba(255, 255, 255, 0.10)';
+      ctx.stroke();
+
+      ctx.font = '600 22px Inter, system-ui, sans-serif';
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillText(k.label, kx + 26, ky + 44);
+
+      ctx.font = '800 44px "JetBrains Mono", Inter, monospace';
+      ctx.fillStyle = k.accent ? '#FBBF24' : '#FFFFFF';
+      ctx.fillText(k.val, kx + 26, ky + (cellH - 30));
+    });
+
+    // Highlights bar (Top Exercise + Favorite Weekday)
+    const hlY = gridTop + 3 * (cellH + rowGap) + 6;
+    const hlH = 82;
+    drawRetroRoundedRect(ctx, cardX + pad, hlY, innerW, hlH, 20);
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.10)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.30)';
+    ctx.stroke();
+
+    const topExName = (s.topExercises && s.topExercises[0] && s.topExercises[0].name) ? s.topExercises[0].name : 'Constância de Ferro';
+    const shortEx = topExName.length > 26 ? topExName.slice(0, 25) + '…' : topExName;
+    ctx.font = '700 22px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#FCD34D';
+    ctx.fillText(`🔥 Top exercício: ${shortEx}`, cardX + pad + 24, hlY + 34);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = '600 20px Inter, system-ui, sans-serif';
+    ctx.fillText(`Dia favorito: ${s.bestWeekday}   ·   Cardio: ${s.cardioHoursLabel || '0 min'}`, cardX + pad + 24, hlY + 64);
+
+    // Friendly motivational phrase & next-year tip
+    const tipText = window.buildRetroMotivationalTip(s);
+    const tipY = hlY + hlH + 26;
+    ctx.font = 'italic 600 20px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#CBD5E1';
+    ctx.textAlign = 'center';
+    const maxTipW = innerW - 20;
+    const tipWords = tipText.split(' ');
+    let tipLines = [];
+    let curLine = '';
+    tipWords.forEach(w => {
+      const test = curLine ? curLine + ' ' + w : w;
+      if (ctx.measureText(test).width > maxTipW && curLine) {
+        tipLines.push(curLine);
+        curLine = w;
+      } else {
+        curLine = test;
+      }
+    });
+    if (curLine) tipLines.push(curLine);
+    tipLines.slice(0, 2).forEach((ln, idx) => {
+      ctx.fillText(ln, cardX + cardW / 2, tipY + idx * 25);
+    });
+
+    // Unified brand signature (exact format requested)
+    ctx.font = '600 20px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#94A3B8';
+    ctx.textAlign = 'center';
+    ctx.fillText('@Logiqualizando® - Hero GYM APP', cardX + cardW / 2, cardY + cardH - 26);
+    ctx.restore();
+  };
+
+  window.setRetroShareFormat = function(fmt) {
+    window.RETRO_SHARE_STATE.format = fmt;
+    ['4:5', '9:16', '1:1'].forEach(k => {
+      const el = document.getElementById('retro-fmt-' + k.replace(':', ''));
+      if (!el) return;
+      el.className = k === fmt
+        ? 'py-2 rounded-xl font-bold border transition bg-amber-500 text-gray-950 border-amber-400 text-xs'
+        : 'py-2 rounded-xl font-bold border transition bg-bgSecondary text-gray-300 border-borderSubtle text-xs';
+    });
+    window.renderRetroShareCanvas();
+  };
+
+  window.setRetroShareBgMode = function(mode) {
+    window.RETRO_SHARE_STATE.bgMode = mode;
+    ['hero', 'arena', 'dark'].forEach(k => {
+      const el = document.getElementById('retro-bg-' + k);
+      if (!el) return;
+      el.className = k === mode
+        ? 'py-2 rounded-xl font-bold border transition bg-amber-500 text-gray-950 border-amber-400 text-xs'
+        : 'py-2 rounded-xl font-bold border transition bg-bgSecondary text-gray-300 border-borderSubtle text-xs';
+    });
+    window.renderRetroShareCanvas();
+  };
+
+  window.handleRetroSharePhotoUpload = function(input) {
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      const img = new Image();
+      img.onload = function() {
+        window.RETRO_SHARE_STATE.customBgImg = img;
+        window.RETRO_SHARE_STATE.bgMode = 'custom';
+        window.renderRetroShareCanvas();
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  window.rollRetroShareCaption = function() {
+    const s = window.computeAnnualRetrospective(window.RETRO_SHARE_STATE.year);
+    const fn = HERO_RETRO_SHARE_CAPTIONS[Math.floor(Math.random() * HERO_RETRO_SHARE_CAPTIONS.length)];
+    const txt = fn(s);
+    window.RETRO_SHARE_STATE.caption = txt;
+    const el = document.getElementById('retro-share-caption-text');
+    if (el) el.value = txt;
+  };
+
+  window.copyRetroShareCaption = function() {
+    const el = document.getElementById('retro-share-caption-text');
+    const txt = el ? el.value : window.RETRO_SHARE_STATE.caption;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt)
+        .then(() => showToast && showToast('Legenda copiada!', 'success'))
+        .catch(() => showToast && showToast('Selecione e copie a legenda acima.', 'info'));
+    } else if (typeof showToast === 'function') {
+      showToast('Selecione e copie a legenda acima.', 'info');
+    }
+  };
+
+  window.downloadRetrospectiveSharePng = function(year) {
+    try {
+      let canvas = document.getElementById('retro-share-canvas');
+      if (!canvas) {
+        if (year) window.RETRO_SHARE_STATE.year = Number(year);
+        canvas = document.createElement('canvas');
+        window.renderRetroShareCanvas(canvas);
+      }
+      const yr = window.RETRO_SHARE_STATE.year;
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = `hero-gym-retrospectiva-${yr}.png`;
+      a.click();
+      if (typeof showToast === 'function') showToast(`Card Retrospectiva ${yr} baixado!`, 'success');
+    } catch (e) {
+      if (typeof showToast === 'function') showToast('Não foi possível gerar o PNG neste navegador.', 'error');
+    }
+  };
+
+  window.nativeShareRetrospectivePNG = async function() {
+    const canvas = document.getElementById('retro-share-canvas');
+    if (!canvas) return;
+    const yr = window.RETRO_SHARE_STATE.year;
+    const captionEl = document.getElementById('retro-share-caption-text');
+    const caption = captionEl ? captionEl.value : window.RETRO_SHARE_STATE.caption;
+    try {
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      const file = new File([blob], `hero-gym-retrospectiva-${yr}.png`, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: `HERO GYM — Retrospectiva ${yr}`,
+          text: caption,
+          files: [file]
+        });
+        return;
+      }
+    } catch (e) {}
+    window.downloadRetrospectiveSharePng(yr);
+  };
+
+  window.openShareRetrospectiveModal = function(year) {
+    const s = window.computeAnnualRetrospective(year);
+    window.RETRO_SHARE_STATE.year = s.year;
+    const fn = HERO_RETRO_SHARE_CAPTIONS[Math.floor(Math.random() * HERO_RETRO_SHARE_CAPTIONS.length)];
+    window.RETRO_SHARE_STATE.caption = fn(s);
+    const fmt = window.RETRO_SHARE_STATE.format || '4:5';
+    const bg = window.RETRO_SHARE_STATE.bgMode || 'hero';
+    const pct = Math.round((window.RETRO_SHARE_STATE.overlayAlpha || 0.48) * 100);
+
+    openModal(`
+      <div class="space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase text-amber-400">Card Instagram & WhatsApp</span>
+            <h3 class="text-lg font-extrabold text-white">Compartilhar Retrospectiva ${s.year}</h3>
+          </div>
+          <button type="button" onclick="openAnnualRetrospectiveModal(${s.year}, 5)" class="px-2.5 py-1.5 rounded-lg bg-surfaceElevated text-gray-300 hover:text-white text-xs font-bold">← Voltar</button>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-4 items-start">
+          <div class="rounded-2xl overflow-hidden border border-borderSubtle bg-bgSecondary flex items-center justify-center p-1">
+            <canvas id="retro-share-canvas" class="w-full h-auto max-h-[55vh] object-contain rounded-xl"></canvas>
+          </div>
+
+          <div class="space-y-3 text-xs">
+            <div>
+              <label class="block text-gray-400 font-semibold mb-1.5">Formato</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" id="retro-fmt-916" onclick="setRetroShareFormat('9:16')" class="py-2 rounded-xl font-bold border transition ${fmt==='9:16'?'bg-amber-500 text-gray-950 border-amber-400':'bg-bgSecondary text-gray-300 border-borderSubtle'}">9:16</button>
+                <button type="button" id="retro-fmt-45" onclick="setRetroShareFormat('4:5')" class="py-2 rounded-xl font-bold border transition ${fmt==='4:5'?'bg-amber-500 text-gray-950 border-amber-400':'bg-bgSecondary text-gray-300 border-borderSubtle'}">4:5</button>
+                <button type="button" id="retro-fmt-11" onclick="setRetroShareFormat('1:1')" class="py-2 rounded-xl font-bold border transition ${fmt==='1:1'?'bg-amber-500 text-gray-950 border-amber-400':'bg-bgSecondary text-gray-300 border-borderSubtle'}">1:1</button>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-gray-400 font-semibold mb-1.5">Fundo do Card</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" id="retro-bg-hero" onclick="setRetroShareBgMode('hero')" class="py-2 rounded-xl font-bold border transition ${bg==='hero'?'bg-amber-500 text-gray-950 border-amber-400':'bg-bgSecondary text-gray-300 border-borderSubtle'}">Hero</button>
+                <button type="button" id="retro-bg-arena" onclick="setRetroShareBgMode('arena')" class="py-2 rounded-xl font-bold border transition ${bg==='arena'?'bg-amber-500 text-gray-950 border-amber-400':'bg-bgSecondary text-gray-300 border-borderSubtle'}">Arena</button>
+                <button type="button" id="retro-bg-dark" onclick="setRetroShareBgMode('dark')" class="py-2 rounded-xl font-bold border transition ${bg==='dark'?'bg-amber-500 text-gray-950 border-amber-400':'bg-bgSecondary text-gray-300 border-borderSubtle'}">Escuro</button>
+              </div>
+              <label class="mt-2 w-full py-2 rounded-xl bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-gray-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
+                📷 Usar minha foto de fundo
+                <input type="file" accept="image/*" class="hidden" onchange="handleRetroSharePhotoUpload(this)" />
+              </label>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="text-gray-400 font-semibold">Escurecimento do Fundo</label>
+                <span id="retro-overlay-pct" class="font-mono text-gray-300">${pct}%</span>
+              </div>
+              <input type="range" min="0" max="70" value="${pct}" oninput="window.RETRO_SHARE_STATE.overlayAlpha=Number(this.value)/100; document.getElementById('retro-overlay-pct').textContent=this.value+'%'; renderRetroShareCanvas();" class="w-full accent-amber-500" />
+            </div>
+
+            <div class="p-3 rounded-xl bg-bgSecondary border border-borderSubtle space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-gray-300 font-bold text-[10px] uppercase tracking-wider">Legenda para postar</label>
+                <button type="button" onclick="rollRetroShareCaption()" class="px-2 py-1 rounded-lg bg-surfaceElevated hover:bg-gray-700 border border-borderSubtle text-amber-300 font-bold text-[11px]">🎲 Outra</button>
+              </div>
+              <textarea id="retro-share-caption-text" rows="2" oninput="window.RETRO_SHARE_STATE.caption=this.value" class="w-full px-2.5 py-2 rounded-lg bg-surface border border-borderSubtle text-xs text-white resize-none">${escapeHtml(window.RETRO_SHARE_STATE.caption)}</textarea>
+              <button type="button" onclick="copyRetroShareCaption()" class="w-full py-2 rounded-lg bg-accent/15 hover:bg-accent/25 border border-accent/30 text-accent font-bold text-xs">📋 Copiar Legenda</button>
+            </div>
+
+            <div class="flex flex-col gap-2 pt-1">
+              <button type="button" onclick="nativeShareRetrospectivePNG()" class="w-full py-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-extrabold text-xs flex items-center justify-center gap-2 transition">
+                📤 Enviar para Instagram / WhatsApp
+              </button>
+              <button type="button" onclick="downloadRetrospectiveSharePng(${s.year})" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-gray-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg hover:opacity-95 transition">
+                📥 Baixar PNG (Alta Resolução)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+    setTimeout(() => window.renderRetroShareCanvas(), 40);
+  };
+
+  // Inject card cleanly into Progresso tab (always visible: unlocked 20/12-31/12 or countdown lock 01/01-19/12)
+  const _origRenderProgressV54 = window.renderProgressScreen;
+  if (typeof _origRenderProgressV54 === 'function') {
+    window.renderProgressScreen = function() {
+      const out = _origRenderProgressV54.apply(this, arguments);
+      const card = window.renderRetrospectiveCardHtml(false);
+      return out.replace('<div class="space-y-5 fade-in">', '<div class="space-y-5 fade-in">' + card);
+    };
+  }
+
+  // Inject highlight banner on Início tab ONLY during the unlocked window (20/12 to 31/12)
+  const _origRenderHomeV54 = window.renderHomeScreen;
+  if (typeof _origRenderHomeV54 === 'function') {
+    window.renderHomeScreen = function() {
+      const out = _origRenderHomeV54.apply(this, arguments);
+      const banner = window.renderRetrospectiveCardHtml(true);
+      if (!banner) return out;
+      return out.replace('<div class="space-y-5 fade-in">', '<div class="space-y-5 fade-in">' + banner);
+    };
+  }
 })();
 </script>
 </body>
